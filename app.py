@@ -34,7 +34,7 @@ TEXT = "#0f172a"
 MUTED = "#475569"
 BORDER = "#bae6fd"
 
-st.set_page_config(page_title="SEO Auditor — Bulk Edition", layout="wide")
+st.set_page_config(page_title="SEO Auditor v4 — Bulk Edition", layout="wide")
 
 st.markdown(
     f"""
@@ -56,7 +56,7 @@ st.markdown(
     }}
     .seo-header h1 {{
         margin: 0;
-        font-size: 28px;
+        font-size: 36px;
         font-weight: 700;
         color: #ffffff;
         line-height: 1.2;
