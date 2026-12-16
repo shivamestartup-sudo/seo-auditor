@@ -34,7 +34,7 @@ TEXT = "#0f172a"
 MUTED = "#475569"
 BORDER = "#bae6fd"
 
-st.set_page_config(page_title="SEO Auditor — Bulk Edition", layout="wide")
+st.set_page_config(page_title="SEO Auditor v4 — Bulk Edition", layout="wide")
 
 st.markdown(
     f"""
@@ -50,11 +50,11 @@ st.markdown(
     }}
     .seo-header {{
         background-color: {HEADER_BG};
-        padding: 18px 24px 16px 24px;
+        padding: 20px 26px 18px 26px;
         border-radius: 8px 8px 0 0;
         color: #ffffff;
     }}
-   .seo-header h1 {{
+    .seo-header h1 {{
         margin: 0;
         font-size: 36px;
         font-weight: 700;
@@ -62,10 +62,11 @@ st.markdown(
         line-height: 1.2;
     }}
     .seo-header p {{
-        margin: 4px 0 0 2px;
+        margin: 6px 0 0 2px;
         font-size: 17px;
         font-weight: 700;
-        color: #e0f2fe;
+        letter-spacing: 0.2px;
+        color: #fef3c7;
     }}
     .seo-amber-bar {{
         background-color: {HEADER_SUB};
@@ -73,19 +74,37 @@ st.markdown(
         border-radius: 0 0 8px 8px;
         margin-bottom: 16px;
     }}
+    div[data-testid="stTextArea"],
+    div[data-testid="stTextArea"] > div,
     div[data-testid="stTextArea"] > div > div,
+    div[data-testid="stTextInput"],
+    div[data-testid="stTextInput"] > div,
+    div[data-testid="stTextInput"] > div > div {{
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }}
+    div[data-testid="stTextArea"] [data-baseweb="textarea"],
+    div[data-testid="stTextInput"] [data-baseweb="base-input"] {{
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background-color: {CARD} !important;
+        border: 2px solid {BORDER} !important;
+        border-radius: 6px !important;
+        box-sizing: border-box !important;
+    }}
     div[data-testid="stTextArea"] textarea,
-    div[data-testid="stTextInput"] > div > div,
     div[data-testid="stTextInput"] input {{
+        width: 100% !important;
+        margin: 0 !important;
         background-color: {CARD} !important;
         color: {TEXT} !important;
         -webkit-text-fill-color: {TEXT} !important;
         caret-color: {HEADER_BG} !important;
-    }}
-    div[data-testid="stTextArea"] > div > div,
-    div[data-testid="stTextInput"] > div > div {{
-        border: 2px solid {BORDER} !important;
-        border-radius: 6px !important;
+        border: none !important;
+        box-shadow: none !important;
+        box-sizing: border-box !important;
     }}
     div[data-testid="stTextArea"] textarea::placeholder,
     div[data-testid="stTextInput"] input::placeholder {{
@@ -96,6 +115,7 @@ st.markdown(
     .seo-card {{
         background-color: {CARD};
         border: 2px solid {BORDER};
+        border-top: 5px solid {HEADER_BG};
         border-radius: 8px;
         padding: 16px;
     }}
@@ -228,7 +248,7 @@ def run_bulk_audit(urls, keyword, mode):
     progress = st.progress(0, text=f"Analyzing 0 of {len(urls)} done...")
     done = 0
     with ThreadPoolExecutor(max_workers=3) as ex:
-        futs = {ex.submit(run_checks, u, keyword, mode): i for i, u in enumerate(urls)}
+        futs = {ex.submit(run_checks, u, keyword, detect_mode(u, mode)): i for i, u in enumerate(urls)}
         for f in as_completed(futs):
             i = futs[f]
             try:
@@ -243,55 +263,11 @@ def run_bulk_audit(urls, keyword, mode):
     return out
 
 
-def render_ring(pct):
-    if pct is None:
-        bg_ring = "#e0f2fe"
-        num_txt = "--"
-        num_col = "#94a3b8"
-        sub_html = ""
-    else:
-        col = score_color(pct)
-        deg = min(pct, 99.99) * 3.6
-        bg_ring = f"conic-gradient({col} {deg}deg, #e0f2fe 0deg)"
-        num_txt = str(pct)
-        num_col = col
-        sub_html = f'<div style="font-size:12px;font-weight:700;color:{MUTED};">out of 100</div>'
-
-    st.markdown(
-        f"""
-        <div class="seo-ring-wrap">
-            <div class="seo-ring" style="background:{bg_ring};">
-                <div class="seo-ring-inner">
-                    <div style="font-size:40px;font-weight:700;color:{num_col};line-height:1.05;">{num_txt}</div>
-                    {sub_html}
-                </div>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def render_counts(totals):
-    for key in ("FAIL", "WARN", "PASS"):
-        main, light, bdr, label = COL[key]
-        val = totals.get(key, 0)
-        st.markdown(
-            f"""
-            <div class="seo-count-row" style="background:{light};border:1px solid {bdr};color:{main};">
-                <span style="font-size:13px;">{label}</span>
-                <span style="font-size:15px;">{val}</span>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-
 # ---------- Header ----------
 st.markdown(
     """
     <div class="seo-header">
-        <h1>SEO Auditor</h1>
+        <h1>SEO Auditor v4</h1>
         <p>Bulk Website Audit &bull; by Shivam Digital Marketer</p>
     </div>
     <div class="seo-amber-bar"></div>
@@ -360,11 +336,12 @@ if analyze_clicked:
     else:
         st.session_state.trimmed = len(urls) > MAX_URLS
         urls = urls[:MAX_URLS]
-        mode = st.session_state.mode
-        if mode == "page" and all(detect_mode(u, mode) == "blog" for u in urls):
-            mode = "blog"
+        detected = [detect_mode(u, st.session_state.mode) for u in urls]
+        if all(m == "blog" for m in detected):
             st.session_state.mode = "blog"
-        out = run_bulk_audit(urls, st.session_state.kw_input.strip(), mode)
+        elif all(m == "page" for m in detected):
+            st.session_state.mode = "page"
+        out = run_bulk_audit(urls, st.session_state.kw_input.strip(), st.session_state.mode)
         st.session_state.sites = out
         st.session_state.filter = "ALL"
         st.session_state.view = 0 if len(out) == 1 else None
@@ -451,26 +428,6 @@ with left_col:
             st.session_state.report_text = build_bulk_report(sites)
             st.session_state.report_title = "Bulk SEO Audit Report"
             st.toast("All reports ready below")
-        else:
-            s = sites[view]
-            if s["error"]:
-                st.toast("Nothing to copy")
-            else:
-                st.session_state.report_text = build_report(
-                    s["url"], s["results"], mode=(s.get("meta") or {}).get("mode")
-                )
-                st.session_state.report_title = f"Report — {domain_of(s['url'])}"
-                st.toast("Report ready below")
-
-    if st.button("Copy All Reports", type="primary", use_container_width=True):
-        if not sites:
-            st.toast("Run a check first")
-        else:
-            st.session_state.report_text = build_bulk_report(sites)
-            st.session_state.report_title = "Bulk SEO Audit Report"
-            st.toast("All reports ready below")
-
-    st.markdown("</div>", unsafe_allow_html=True)
 
 with right_col:
     if not sites:
