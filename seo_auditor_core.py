@@ -1,11 +1,7 @@
-"""
-SEO Auditor v4 (bulk audit + extended checks) - Ocean Blue & Amber UI Edition
-Double click to run. Needs Python + requests + beautifulsoup4.
-To change colors/fonts, edit the DESIGN SETTINGS section below.
-"""
-import re
+import json
 import os
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from urllib.parse import unquote, urljoin, urlparse
 
@@ -18,6 +14,18 @@ HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "Accept-Language": "en-US,en;q=0.9",
 }
+
+MODES = {"page": "Service / website page", "blog": "Blog post"}
+ARTICLE_TYPES = {"Article", "BlogPosting", "NewsArticle", "TechArticle"}
+MAX_URLS = 5
+HINT = f"Enter up to {MAX_URLS} website URLs, one per line (e.g. https://example.com)"
+
+COL = {
+    "PASS": ("#059669", "#d1fae5", "#6ee7b7", "PASS"),
+    "WARN": ("#d97706", "#fef3c7", "#fcd34d", "WARN"),
+    "FAIL": ("#e11d48", "#ffe4e6", "#fda4af", "FAIL"),
+}
+ORDER = {"FAIL": 0, "WARN": 1, "PASS": 2}
 
 
 def clean(text):
@@ -163,21 +171,18 @@ def get_solution(status, msg):
     return "Review this check on the page and update your HTML, server config, or content to follow SEO best practices."
 
 
-MODES = {"page": "Service / website page", "blog": "Blog post"}
-ARTICLE_TYPES = {"Article", "BlogPosting", "NewsArticle", "TechArticle"}
-
-
-def detect_mode(url, fallback_mode="page"):
-    """Detects 'blog' for /blog or /blogs paths, and 'page' otherwise."""
+def detect_mode(url, selected_mode="page"):
+    """Auto-detects blog mode from URL path when mode is still on default 'page'."""
+    if selected_mode == "blog":
+        return "blog"
     segments = [seg.lower() for seg in urlparse(url).path.split("/") if seg]
     if any(seg in ("blog", "blogs") for seg in segments):
         return "blog"
-    return fallback_mode if fallback_mode in ("page", "blog") else "page"
+    return "page"
 
 
 def blog_signals(soup):
     """Returns (schema_types, has_author, has_publish_date) read from JSON-LD and meta/HTML tags."""
-    import json
     types, flags = set(), {"author": False, "date": False}
 
     def walk(node):
@@ -238,9 +243,11 @@ def run_checks(url, keyword="", mode="page"):
         add("PASS", "Site uses HTTPS")
     else:
         add("FAIL", "Site is not using HTTPS")
+
     # ---- Did the audit land on the page that was requested? ----
     def norm(pr):
         return pr.netloc.lower().replace("www.", ""), (pr.path.rstrip("/") or "/")
+
     req = urlparse(url)
     if req.fragment:
         add("WARN", f"The link contains '#{req.fragment}'. Servers ignore everything after '#', "
@@ -546,6 +553,11 @@ def run_checks(url, keyword="", mode="page"):
                            "words": words, "images": len(imgs)}
 
 
+def domain_of(url):
+    d = urlparse(url).netloc or url
+    return d[4:] if d.startswith("www.") else d
+
+
 def mark_duplicates(sites):
     """Flags duplicate titles / descriptions among audited pages of the same domain."""
     by_domain = {}
@@ -568,29 +580,28 @@ def mark_duplicates(sites):
                     s["results"].append(("PASS", f"Unique {label} among the audited pages"))
 
 
-# =====================================================================
-#  DESIGN SETTINGS: Ocean Blue & Warm Amber Palette (No Purple)
-# =====================================================================
-BG = "#f0f7ff"            # soft sky-blue canvas
-CARD = "#ffffff"          # crisp white card
-HEADER_BG = "#0369a1"     # deep ocean blue
-HEADER_SUB = "#f59e0b"    # warm amber accent strip
-ACCENT = "#0d9488"        # lively teal primary CTA
-ACCENT_HOVER = "#0f766e"
-BTN_SOFT = "#e0f2fe"
-BTN_SOFT_HOVER = "#bae6fd"
-TEXT = "#0f172a"
-MUTED = "#475569"
-BORDER = "#bae6fd"
-FONT = "Segoe UI"
+def score_of(results):
+    if not results:
+        return 0
+    return round(sum(1 for s, _ in results if s == "PASS") / len(results) * 100)
 
-COL = {
-    "PASS": ("#059669", "#d1fae5", "#6ee7b7", "PASS"),
-    "WARN": ("#d97706", "#fef3c7", "#fcd34d", "WARN"),
-    "FAIL": ("#e11d48", "#ffe4e6", "#fda4af", "FAIL"),
-}
-ORDER = {"FAIL": 0, "WARN": 1, "PASS": 2}
 
+def score_color(pct):
+    return COL["PASS"][0] if pct >= 80 else COL["WARN"][0] if pct >= 50 else COL["FAIL"][0]
+
+
+def counts_of(results):
+    return {k: sum(1 for s, _ in results if s == k) for k in ("FAIL", "WARN", "PASS")}
+
+
+def parse_urls(raw):
+    urls = []
+    for part in raw.replace(",", " ").split():
+        if not part.startswith("http"):
+            part = "https://" + part
+        if part not in urls:
+            urls.append(part)
+    return urls
 
 
 def build_report(url, results, footer=True, mode=None):
@@ -632,39 +643,6 @@ def build_report(url, results, footer=True, mode=None):
     return "\n".join(lines)
 
 
-MAX_URLS = 5
-HINT = f"Enter up to {MAX_URLS} website URLs, one per line (e.g. https://example.com)"
-
-
-def score_of(results):
-    if not results:
-        return 0
-    return round(sum(1 for s, _ in results if s == "PASS") / len(results) * 100)
-
-
-def score_color(pct):
-    return COL["PASS"][0] if pct >= 80 else COL["WARN"][0] if pct >= 50 else COL["FAIL"][0]
-
-
-def domain_of(url):
-    d = urlparse(url).netloc or url
-    return d[4:] if d.startswith("www.") else d
-
-
-def counts_of(results):
-    return {k: sum(1 for s, _ in results if s == k) for k in ("FAIL", "WARN", "PASS")}
-
-
-def parse_urls(raw):
-    urls = []
-    for part in raw.replace(",", " ").split():
-        if not part.startswith("http"):
-            part = "https://" + part
-        if part not in urls:
-            urls.append(part)
-    return urls
-
-
 def build_bulk_report(sites):
     lines = [
         "========================================",
@@ -700,5 +678,3 @@ def build_bulk_report(sites):
     lines += ["", "========================================",
               "Generated with SEO Auditor by Shivam Digital Marketer"]
     return "\n".join(lines)
-
-
