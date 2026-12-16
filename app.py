@@ -63,7 +63,7 @@ st.markdown(
     }}
     .seo-header p {{
         margin: 4px 0 0 2px;
-        font-size: 13px;
+        font-size: 17px;
         font-weight: 700;
         color: #e0f2fe;
     }}
