@@ -99,12 +99,6 @@ st.markdown(
         border-radius: 8px;
         padding: 16px;
     }}
-    .seo-left-top-bar {{
-        background-color: {HEADER_BG};
-        height: 5px;
-        border-radius: 4px;
-        margin: -16px -16px 12px -16px;
-    }}
     .seo-score-title {{
         text-align: center;
         color: {HEADER_BG};
@@ -386,49 +380,50 @@ sites = st.session_state.sites
 view = st.session_state.view
 
 with left_col:
-    st.markdown('<div class="seo-card"><div class="seo-left-top-bar"></div>', unsafe_allow_html=True)
-
     if not sites:
-        st.markdown('<div class="seo-score-title">SEO SCORE</div>', unsafe_allow_html=True)
-        render_ring(None)
-        st.markdown(f'<div style="text-align:center;color:{MUTED};font-size:13px;margin-bottom:10px;"></div>', unsafe_allow_html=True)
-        render_counts({})
+        pct, sub_txt, title_txt, totals = None, "", "SEO SCORE", {}
     elif view is None:
-        st.markdown('<div class="seo-score-title">AVERAGE SCORE</div>', unsafe_allow_html=True)
         ok = [s for s in sites if not s["error"]]
-        avg_pct = round(sum(score_of(s["results"]) for s in ok) / len(ok)) if ok else None
-        render_ring(avg_pct)
-        st.markdown(
-            f'<div style="text-align:center;color:{MUTED};font-size:13px;margin-bottom:10px;">'
-            f'{len(sites)} website{"s" if len(sites) != 1 else ""} audited</div>',
-            unsafe_allow_html=True,
-        )
+        pct = round(sum(score_of(s["results"]) for s in ok) / len(ok)) if ok else None
+        sub_txt = f'{len(sites)} website{"s" if len(sites) != 1 else ""} audited'
+        title_txt = "AVERAGE SCORE"
         totals = {"FAIL": 0, "WARN": 0, "PASS": 0}
         for s in ok:
             for k, v in counts_of(s["results"]).items():
                 totals[k] += v
-        render_counts(totals)
     else:
         s = sites[view]
-        st.markdown('<div class="seo-score-title">SEO SCORE</div>', unsafe_allow_html=True)
+        title_txt = "SEO SCORE"
         final = (s.get("meta") or {}).get("final_url", "")
-        shown = s["url"]
-        if final and final.rstrip("/") != s["url"].rstrip("/"):
-            shown = f"{s['url']} &rarr; {final}"
-        if s["error"]:
-            render_ring(None)
-            st.markdown(
-                f'<div style="text-align:center;color:{MUTED};font-size:12px;margin-bottom:10px;">{shown}</div>',
-                unsafe_allow_html=True,
-            )
-            render_counts({})
-        else:
-            render_ring(score_of(s["results"]))
-            st.markdown(
-                f'<div style="text-align:center;color:{MUTED};font-size:12px;margin-bottom:10px;">{shown}</div>',
-                unsafe_allow_html=True,
-            )
-            render_counts(counts_of(s["results"]))
+        sub_txt = f"{s['url']} &rarr; {final}" if (final and final.rstrip("/") != s["url"].rstrip("/")) else s["url"]
+        pct = None if s["error"] else score_of(s["results"])
+        totals = {} if s["error"] else counts_of(s["results"])
+
+    if pct is None:
+        bg_ring, num_txt, num_col, sub_html = "#e0f2fe", "--", "#94a3b8", ""
+    else:
+        col = score_color(pct)
+        deg = min(pct, 99.99) * 3.6
+        bg_ring = f"conic-gradient({col} {deg}deg, #e0f2fe 0deg)"
+        num_txt, num_col = str(pct), col
+        sub_html = f'<div style="font-size:12px;font-weight:700;color:{MUTED};">out of 100</div>'
+
+    rows_html = "".join(
+        f'<div class="seo-count-row" style="background:{COL[k][1]};border:1px solid {COL[k][2]};color:{COL[k][0]};">'
+        f'<span style="font-size:13px;">{COL[k][3]}</span><span style="font-size:15px;">{totals.get(k, 0)}</span></div>'
+        for k in ("FAIL", "WARN", "PASS")
+    )
+
+    st.markdown(
+        f'<div class="seo-card">'
+        f'<div class="seo-score-title">{title_txt}</div>'
+        f'<div class="seo-ring-wrap"><div class="seo-ring" style="background:{bg_ring};">'
+        f'<div class="seo-ring-inner"><div style="font-size:40px;font-weight:700;color:{num_col};line-height:1.05;">{num_txt}</div>{sub_html}</div>'
+        f'</div></div>'
+        f'<div style="text-align:center;color:{MUTED};font-size:12px;margin-bottom:10px;word-break:break-word;">{sub_txt}</div>'
+        f'{rows_html}</div>',
+        unsafe_allow_html=True,
+    )
 
     st.write("")
     if st.button("Copy Report", type="secondary", use_container_width=True):
@@ -438,6 +433,24 @@ with left_col:
             st.session_state.report_text = build_bulk_report(sites)
             st.session_state.report_title = "Bulk SEO Audit Report"
             st.toast("Bulk report ready below")
+        else:
+            s = sites[view]
+            if s["error"]:
+                st.toast("Nothing to copy")
+            else:
+                st.session_state.report_text = build_report(
+                    s["url"], s["results"], mode=(s.get("meta") or {}).get("mode")
+                )
+                st.session_state.report_title = f"Report — {domain_of(s['url'])}"
+                st.toast("Report ready below")
+
+    if st.button("Copy All Reports", type="primary", use_container_width=True):
+        if not sites:
+            st.toast("Run a check first")
+        else:
+            st.session_state.report_text = build_bulk_report(sites)
+            st.session_state.report_title = "Bulk SEO Audit Report"
+            st.toast("All reports ready below")
         else:
             s = sites[view]
             if s["error"]:
