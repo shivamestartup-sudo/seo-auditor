@@ -1,13 +1,5 @@
-"""
-SEO Auditor v4 (bulk audit + extended checks) - Ocean Blue & Amber UI Edition
-Double click to run. Needs Python + requests + beautifulsoup4.
-To change colors/fonts, edit the DESIGN SETTINGS section below.
-"""
-import queue
-import threading
+import streamlit as st
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import tkinter as tk
-from tkinter import ttk
 
 from seo_auditor_core import (
     COL,
@@ -29,570 +21,585 @@ from seo_auditor_core import (
 )
 
 # =====================================================================
-#  DESIGN SETTINGS: Ocean Blue & Warm Amber Palette (No Purple)
+#  DESIGN SETTINGS: Ocean Blue & Warm Amber Palette
 # =====================================================================
-BG = "#f0f7ff"            # soft sky-blue canvas
-CARD = "#ffffff"          # crisp white card
-HEADER_BG = "#0369a1"     # deep ocean blue
-HEADER_SUB = "#f59e0b"    # warm amber accent strip
-ACCENT = "#0d9488"        # lively teal primary CTA
+BG = "#f0f7ff"
+CARD = "#ffffff"
+HEADER_BG = "#0369a1"
+HEADER_SUB = "#f59e0b"
+ACCENT = "#0d9488"
 ACCENT_HOVER = "#0f766e"
 BTN_SOFT = "#e0f2fe"
-BTN_SOFT_HOVER = "#bae6fd"
 TEXT = "#0f172a"
 MUTED = "#475569"
 BORDER = "#bae6fd"
-FONT = "Segoe UI"
+
+st.set_page_config(page_title="SEO Auditor — Bulk Edition", layout="wide")
+
+st.markdown(
+    f"""
+    <style>
+    .stApp {{
+        background-color: {BG};
+        color: {TEXT};
+    }}
+    .block-container {{
+        padding-top: 1.2rem;
+        padding-bottom: 2rem;
+        max-width: 1200px;
+    }}
+    .seo-header {{
+        background-color: {HEADER_BG};
+        padding: 18px 24px 16px 24px;
+        border-radius: 8px 8px 0 0;
+        color: #ffffff;
+    }}
+    .seo-header h1 {{
+        margin: 0;
+        font-size: 28px;
+        font-weight: 700;
+        color: #ffffff;
+        line-height: 1.2;
+    }}
+    .seo-header p {{
+        margin: 4px 0 0 2px;
+        font-size: 13px;
+        font-weight: 700;
+        color: #e0f2fe;
+    }}
+    .seo-amber-bar {{
+        background-color: {HEADER_SUB};
+        height: 4px;
+        border-radius: 0 0 8px 8px;
+        margin-bottom: 16px;
+    }}
+    .seo-card {{
+        background-color: {CARD};
+        border: 2px solid {BORDER};
+        border-radius: 8px;
+        padding: 16px;
+    }}
+    .seo-left-top-bar {{
+        background-color: {HEADER_BG};
+        height: 5px;
+        border-radius: 4px;
+        margin: -16px -16px 12px -16px;
+    }}
+    .seo-score-title {{
+        text-align: center;
+        color: {HEADER_BG};
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+    }}
+    .seo-ring-wrap {{
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        margin: 8px auto 6px auto;
+    }}
+    .seo-ring {{
+        width: 148px;
+        height: 148px;
+        border-radius: 50%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }}
+    .seo-ring-inner {{
+        width: 120px;
+        height: 120px;
+        border-radius: 50%;
+        background-color: {CARD};
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }}
+    .seo-count-row {{
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 7px 12px;
+        border-radius: 6px;
+        margin-top: 6px;
+        font-weight: 700;
+    }}
+    .seo-snap {{
+        background-color: {BTN_SOFT};
+        border: 1px solid {BORDER};
+        border-left: 7px solid {HEADER_BG};
+        border-radius: 6px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+    }}
+    .seo-item {{
+        background-color: {CARD};
+        border-radius: 6px;
+        padding: 12px 14px;
+        margin-bottom: 8px;
+    }}
+    .seo-badge {{
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 700;
+        margin-right: 10px;
+    }}
+    .seo-sol {{
+        background-color: #f0fdf4;
+        border: 1px solid #86efac;
+        border-radius: 6px;
+        padding: 10px 12px;
+        margin-top: 8px;
+        color: #14532d;
+        font-size: 13px;
+    }}
+    div[data-testid="stButton"] > button[kind="primary"] {{
+        background-color: {ACCENT};
+        border: none;
+        color: #ffffff;
+        font-weight: 700;
+    }}
+    div[data-testid="stButton"] > button[kind="primary"]:hover {{
+        background-color: {ACCENT_HOVER};
+        color: #ffffff;
+    }}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ---------- Session state ----------
+if "sites" not in st.session_state:
+    st.session_state.sites = []
+if "view" not in st.session_state:
+    st.session_state.view = None
+if "filter" not in st.session_state:
+    st.session_state.filter = "ALL"
+if "trimmed" not in st.session_state:
+    st.session_state.trimmed = False
+if "mode" not in st.session_state:
+    st.session_state.mode = "page"
+if "url_input" not in st.session_state:
+    st.session_state.url_input = ""
+if "kw_input" not in st.session_state:
+    st.session_state.kw_input = ""
+if "report_text" not in st.session_state:
+    st.session_state.report_text = ""
+if "report_title" not in st.session_state:
+    st.session_state.report_title = ""
 
 
-def make_btn(parent, text, cmd, bg, fg="white", hover=None, padx=18, pady=9, size=10):
-    b = tk.Button(parent, text=text, command=cmd, bg=bg, fg=fg,
-                  activebackground=hover or bg, activeforeground=fg,
-                  relief="flat", bd=0, font=(FONT, size, "bold"),
-                  padx=padx, pady=pady, cursor="hand2")
-    if hover:
-        b.bind("<Enter>", lambda e: b.configure(bg=hover) if str(b["state"]) == "normal" else None)
-        b.bind("<Leave>", lambda e: b.configure(bg=bg) if str(b["state"]) == "normal" else None)
-    return b
+def clear_inputs():
+    st.session_state.url_input = ""
+    st.session_state.kw_input = ""
 
 
-def make_clickable(widget, cb):
-    widget.bind("<Button-1>", lambda e: cb())
-    try:
-        widget.configure(cursor="hand2")
-    except tk.TclError:
-        pass
-    for child in widget.winfo_children():
-        make_clickable(child, cb)
+def run_bulk_audit(urls, keyword, mode):
+    out = [None] * len(urls)
+    progress = st.progress(0, text=f"Analyzing 0 of {len(urls)} done...")
+    done = 0
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        futs = {ex.submit(run_checks, u, keyword, mode): i for i, u in enumerate(urls)}
+        for f in as_completed(futs):
+            i = futs[f]
+            try:
+                results, error, meta = f.result()
+            except Exception as e:
+                results, error, meta = [], f"Unexpected error: {e}", {}
+            out[i] = {"url": urls[i], "results": results, "error": error, "meta": meta}
+            done += 1
+            progress.progress(done / len(urls), text=f"Analyzing... {done} of {len(urls)} done")
+    mark_duplicates(out)
+    progress.empty()
+    return out
 
 
-class App(tk.Tk):
-    def __init__(self):
-        super().__init__()
-        self.title("SEO Auditor — Bulk Edition")
-        self.geometry("1060x760")
-        self.minsize(840, 600)
-        self.configure(bg=BG)
+def render_ring(pct):
+    if pct is None:
+        bg_ring = "#e0f2fe"
+        num_txt = "--"
+        num_col = "#94a3b8"
+        sub_html = ""
+    else:
+        col = score_color(pct)
+        deg = min(pct, 99.99) * 3.6
+        bg_ring = f"conic-gradient({col} {deg}deg, #e0f2fe 0deg)"
+        num_txt = str(pct)
+        num_col = col
+        sub_html = f'<div style="font-size:12px;font-weight:700;color:{MUTED};">out of 100</div>'
 
-        self.sites = []
-        self.view = None
-        self.filter = "ALL"
-        self.trimmed = False
-        self.hint_on = True
-        self.msg_labels = []
-        self.sol_labels = []
-        self.ph_lbl = None
-        self.q = queue.Queue()
+    st.markdown(
+        f"""
+        <div class="seo-ring-wrap">
+            <div class="seo-ring" style="background:{bg_ring};">
+                <div class="seo-ring-inner">
+                    <div style="font-size:40px;font-weight:700;color:{num_col};line-height:1.05;">{num_txt}</div>
+                    {sub_html}
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-        # ---------- Header ----------
-        head = tk.Frame(self, bg=HEADER_BG)
-        head.pack(fill="x")
-        tk.Label(head, text="SEO Auditor", bg=HEADER_BG, fg="white",
-                 font=(FONT, 21, "bold")).pack(anchor="w", padx=24, pady=(14, 0))
-        tk.Label(head, text="Bulk Website Audit • by Shivam Digital Marketer",
-                 bg=HEADER_BG, fg="#e0f2fe", font=(FONT, 9, "bold")).pack(anchor="w", padx=26, pady=(2, 14))
 
-        # Warm amber accent ribbon bar
-        tk.Frame(self, bg=HEADER_SUB, height=4).pack(fill="x")
+def render_counts(totals):
+    for key in ("FAIL", "WARN", "PASS"):
+        main, light, bdr, label = COL[key]
+        val = totals.get(key, 0)
+        st.markdown(
+            f"""
+            <div class="seo-count-row" style="background:{light};border:1px solid {bdr};color:{main};">
+                <span style="font-size:13px;">{label}</span>
+                <span style="font-size:15px;">{val}</span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-        # ---------- Input Card ----------
-        bar = tk.Frame(self, bg=BG)
-        bar.pack(fill="x", padx=24, pady=(14, 10))
-        box = tk.Frame(bar, bg=CARD, highlightthickness=2, highlightbackground=BORDER)
-        box.pack(side="left", fill="x", expand=True)
-        self.url_text = tk.Text(box, height=3, font=(FONT, 11), relief="flat", bg=CARD, fg=MUTED,
-                                insertbackground=HEADER_BG, wrap="word", padx=12, pady=8)
-        self.url_text.pack(fill="x")
-        self.url_text.insert("1.0", HINT)
-        self.url_text.bind("<FocusIn>", self.on_focus_in)
-        self.url_text.bind("<FocusOut>", self.on_focus_out)
 
-        btn_col = tk.Frame(bar, bg=BG)
-        btn_col.pack(side="left", padx=(12, 0), fill="y")
-        self.btn = make_btn(btn_col, "Analyze", self.start, ACCENT, hover=ACCENT_HOVER, padx=26, pady=10, size=11)
-        self.btn.pack(fill="x")
-        self.clear_btn = make_btn(btn_col, "Clear", self.clear_inputs, BTN_SOFT, fg=HEADER_BG,
-                                  hover=BTN_SOFT_HOVER, padx=14, pady=5, size=9)
-        self.clear_btn.pack(fill="x", pady=(6, 0))
+# ---------- Header ----------
+st.markdown(
+    """
+    <div class="seo-header">
+        <h1>SEO Auditor</h1>
+        <p>Bulk Website Audit &bull; by Shivam Digital Marketer</p>
+    </div>
+    <div class="seo-amber-bar"></div>
+    """,
+    unsafe_allow_html=True,
+)
 
-        # ---------- Audit type (page vs blog) ----------
-        self.mode = "page"
-        moderow = tk.Frame(self, bg=BG)
-        moderow.pack(fill="x", padx=24, pady=(0, 10))
-        tk.Label(moderow, text="Audit Type:", bg=BG, fg=HEADER_BG, font=(FONT, 10, "bold")).pack(side="left")
-        self.mode_btns = {}
-        for key, label in (("page", "Service / Website Page"), ("blog", "Blog Post")):
-            b = tk.Button(moderow, text=label, relief="flat", bd=0, cursor="hand2",
-                          font=(FONT, 9, "bold"), padx=14, pady=6, command=lambda k=key: self.set_mode(k))
-            b.pack(side="left", padx=(8, 0))
-            self.mode_btns[key] = b
-        self.mode_hint = tk.Label(moderow, text="", bg=BG, fg=MUTED, font=(FONT, 9))
-        self.mode_hint.pack(side="left", padx=12)
-        self.style_modes()
+# ---------- Input Card ----------
+in_left, in_right = st.columns([5, 1], vertical_alignment="top")
+with in_left:
+    st.text_area(
+        "Website URLs",
+        key="url_input",
+        height=92,
+        placeholder=HINT,
+        label_visibility="collapsed",
+    )
+with in_right:
+    analyze_clicked = st.button("Analyze", type="primary", use_container_width=True)
+    st.button("Clear", on_click=clear_inputs, use_container_width=True)
 
-        # ---------- Optional target keyword ----------
-        kwrow = tk.Frame(self, bg=BG)
-        kwrow.pack(fill="x", padx=24, pady=(0, 12))
-        tk.Label(kwrow, text="Target Keyword:", bg=BG, fg=HEADER_BG,
-                 font=(FONT, 10, "bold")).pack(side="left")
-        kwbox = tk.Frame(kwrow, bg=CARD, highlightthickness=2, highlightbackground=BORDER)
-        kwbox.pack(side="left", padx=(8, 12))
-        self.kw_var = tk.StringVar()
-        tk.Entry(kwbox, textvariable=self.kw_var, font=(FONT, 10), relief="flat", bg=CARD, fg=TEXT,
-                 insertbackground=HEADER_BG, width=32).pack(padx=8, pady=5)
-        tk.Label(kwrow, text="Optional — checks title, H1, meta description, URL & first 100 words",
-                 bg=BG, fg=MUTED, font=(FONT, 9)).pack(side="left")
+# ---------- Audit Type ----------
+m1, m2, m3 = st.columns([1.2, 1.4, 1.2, 5.2], vertical_alignment="center")
+with m1:
+    st.markdown(f"<span style='color:{HEADER_BG};font-weight:700;font-size:14px;'>Audit Type:</span>", unsafe_allow_html=True)
+with m2:
+    if st.button(
+        "Service / Website Page",
+        type="primary" if st.session_state.mode == "page" else "secondary",
+        use_container_width=True,
+    ):
+        st.session_state.mode = "page"
+        st.rerun()
+with m3:
+    if st.button(
+        "Blog Post",
+        type="primary" if st.session_state.mode == "blog" else "secondary",
+        use_container_width=True,
+    ):
+        st.session_state.mode = "blog"
+        st.rerun()
 
-        # ---------- Body ----------
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, padx=24, pady=(0, 20))
+hint_txt = (
+    "Full audit, including robots.txt and sitemap.xml"
+    if st.session_state.mode == "page"
+    else "Skips robots.txt & sitemap (site-wide). Adds author, date, Article schema and link checks"
+)
+st.caption(hint_txt)
 
-        # Left: Score & Summary Card
-        left = tk.Frame(body, bg=CARD, highlightthickness=2, highlightbackground=BORDER, width=265)
-        left.pack(side="left", fill="y", padx=(0, 16))
-        left.pack_propagate(False)
-        tk.Frame(left, bg=HEADER_BG, height=5).pack(fill="x")
+# ---------- Optional Target Keyword ----------
+k1, k2, k3 = st.columns([1.5, 2.5, 6.0], vertical_alignment="center")
+with k1:
+    st.markdown(f"<span style='color:{HEADER_BG};font-weight:700;font-size:14px;'>Target Keyword:</span>", unsafe_allow_html=True)
+with k2:
+    st.text_input("Target Keyword", key="kw_input", label_visibility="collapsed")
+with k3:
+    st.caption("Optional — checks title, H1, meta description, URL & first 100 words")
 
-        self.score_title = tk.Label(left, text="SEO SCORE", bg=CARD, fg=HEADER_BG, font=(FONT, 9, "bold"))
-        self.score_title.pack(pady=(12, 2))
-        self.ring = tk.Canvas(left, width=176, height=176, bg=CARD, highlightthickness=0)
-        self.ring.pack()
-        self.site_lbl = tk.Label(left, text="", bg=CARD, fg=MUTED, font=(FONT, 9), wraplength=225)
-        self.site_lbl.pack(pady=(2, 8))
+# ---------- Start Audit ----------
+if analyze_clicked:
+    urls = parse_urls(st.session_state.url_input)
+    if not urls:
+        st.session_state.sites = []
+        st.session_state.view = None
+        st.warning("Please enter at least one website URL")
+    else:
+        st.session_state.trimmed = len(urls) > MAX_URLS
+        urls = urls[:MAX_URLS]
+        mode = st.session_state.mode
+        if mode == "page" and all(detect_mode(u, mode) == "blog" for u in urls):
+            mode = "blog"
+            st.session_state.mode = "blog"
+        out = run_bulk_audit(urls, st.session_state.kw_input.strip(), mode)
+        st.session_state.sites = out
+        st.session_state.filter = "ALL"
+        st.session_state.view = 0 if len(out) == 1 else None
+        st.session_state.report_text = ""
+        st.rerun()
 
-        self.counts = {}
-        for key in ("FAIL", "WARN", "PASS"):
-            main, light, bdr, label = COL[key]
-            row = tk.Frame(left, bg=light, highlightthickness=1, highlightbackground=bdr)
-            row.pack(fill="x", padx=16, pady=3)
-            tk.Label(row, text=label, bg=light, fg=main,
-                     font=(FONT, 10, "bold"), width=6, anchor="w").pack(side="left", padx=(10, 0), pady=5)
-            lbl = tk.Label(row, text="0", bg=light, fg=main, font=(FONT, 11, "bold"))
-            lbl.pack(side="right", padx=12)
-            self.counts[key] = lbl
+st.write("")
 
-        self.copy_all_btn = make_btn(left, "Copy All Reports", self.copy_all, "#d97706", fg="white",
-                                     hover="#b45309", padx=12, pady=9, size=10)
-        self.copy_all_btn.pack(side="bottom", fill="x", padx=16, pady=(4, 14))
-        self.copy_btn = make_btn(left, "Copy Report", self.copy_report, "#0284c7", fg="white",
-                                 hover="#0369a1", padx=12, pady=8, size=10)
-        self.copy_btn.pack(side="bottom", fill="x", padx=16, pady=(8, 4))
+# ---------- Body (Left Score Card + Right Results) ----------
+left_col, right_col = st.columns([1.15, 3.0], gap="large")
 
-        # Right: Tabs + Filter Chips + Results List
-        right = tk.Frame(body, bg=BG)
-        right.pack(side="left", fill="both", expand=True)
-        self.tabs = tk.Frame(right, bg=BG)
-        self.tabs.pack(fill="x", pady=(0, 8))
-        self.tab_btns = {}
+sites = st.session_state.sites
+view = st.session_state.view
 
-        self.chips_frame = tk.Frame(right, bg=BG)
-        self.chips = {}
-        for key, label in (("ALL", "All"), ("FAIL", "Failed"), ("WARN", "Warnings"), ("PASS", "Passed")):
-            c = tk.Button(self.chips_frame, text=label, relief="flat", bd=0, cursor="hand2",
-                          font=(FONT, 10, "bold"), padx=14, pady=6,
-                          command=lambda k=key: self.set_filter(k))
-            c.pack(side="left", padx=(0, 8))
-            self.chips[key] = c
+with left_col:
+    st.markdown('<div class="seo-card"><div class="seo-left-top-bar"></div>', unsafe_allow_html=True)
 
-        self.wrap = tk.Frame(right, bg=BG)
-        self.wrap.pack(fill="both", expand=True)
-        self.cv = tk.Canvas(self.wrap, bg=BG, highlightthickness=0)
-        sb = ttk.Scrollbar(self.wrap, orient="vertical", command=self.cv.yview)
-        self.cv.configure(yscrollcommand=sb.set)
-        sb.pack(side="right", fill="y")
-        self.cv.pack(side="left", fill="both", expand=True)
-        self.list = tk.Frame(self.cv, bg=BG)
-        self.win = self.cv.create_window((0, 0), window=self.list, anchor="nw")
-        self.list.bind("<Configure>", lambda e: self.cv.configure(scrollregion=self.cv.bbox("all")))
-        self.cv.bind("<Configure>", self.on_resize)
-        self.bind_all("<MouseWheel>", lambda e: self.cv.yview_scroll(int(-e.delta / 120), "units"))
-
-        self.draw_ring(None)
-        self.style_chips()
-        self.placeholder("Add website URLs above and hit Analyze to view SEO report & solutions")
-
-    # ---------- Input hint & clear ----------
-    def on_focus_in(self, _=None):
-        if self.hint_on:
-            self.url_text.delete("1.0", "end")
-            self.url_text.configure(fg=TEXT)
-            self.hint_on = False
-
-    def on_focus_out(self, _=None):
-        if not self.url_text.get("1.0", "end").strip():
-            self.url_text.delete("1.0", "end")
-            self.url_text.insert("1.0", HINT)
-            self.url_text.configure(fg=MUTED)
-            self.hint_on = True
-
-    def set_mode(self, key):
-        self.mode = key
-        self.style_modes()
-
-    def style_modes(self):
-        for k, b in self.mode_btns.items():
-            if k == self.mode:
-                b.configure(bg=ACCENT, fg="white", activebackground=ACCENT_HOVER, activeforeground="white")
-            else:
-                b.configure(bg=BTN_SOFT, fg=HEADER_BG, activebackground=BTN_SOFT_HOVER, activeforeground=HEADER_BG)
-        self.mode_hint.configure(text=(
-            "Full audit, including robots.txt and sitemap.xml" if self.mode == "page"
-            else "Skips robots.txt & sitemap (site-wide). Adds author, date, Article schema and link checks"))
-
-    def clear_inputs(self):
-        self.url_text.delete("1.0", "end")
-        self.url_text.insert("1.0", HINT)
-        self.url_text.configure(fg=MUTED)
-        self.hint_on = True
-        self.kw_var.set("")
-
-    # ---------- Helpers ----------
-    def on_resize(self, e):
-        self.cv.itemconfigure(self.win, width=e.width)
-        for lbl in self.msg_labels:
-            lbl.configure(wraplength=max(200, e.width - 240))
-        for lbl in self.sol_labels:
-            lbl.configure(wraplength=max(220, e.width - 110))
-
-    def draw_ring(self, pct):
-        c = self.ring
-        c.delete("all")
-        c.create_oval(14, 14, 162, 162, outline="#e0f2fe", width=15)
-        if pct is None:
-            c.create_text(88, 88, text="--", font=(FONT, 30, "bold"), fill="#94a3b8")
-            return
-        color = score_color(pct)
-        c.create_arc(14, 14, 162, 162, start=90, extent=-min(pct, 99.99) * 3.6,
-                     style="arc", outline=color, width=15)
-        c.create_text(88, 81, text=f"{pct}", font=(FONT, 34, "bold"), fill=color)
-        c.create_text(88, 119, text="out of 100", font=(FONT, 9, "bold"), fill=MUTED)
-
-    def set_counts(self, totals):
-        for key, lbl in self.counts.items():
-            lbl.configure(text=str(totals.get(key, 0)))
-
-    def style_chips(self):
-        chip_colors = {
-            "ALL": (HEADER_BG, "white", BTN_SOFT, HEADER_BG),
-            "FAIL": (COL["FAIL"][0], "white", COL["FAIL"][1], COL["FAIL"][0]),
-            "WARN": (COL["WARN"][0], "white", COL["WARN"][1], COL["WARN"][0]),
-            "PASS": (COL["PASS"][0], "white", COL["PASS"][1], COL["PASS"][0]),
-        }
-        for key, b in self.chips.items():
-            act_bg, act_fg, idle_bg, idle_fg = chip_colors[key]
-            if key == self.filter:
-                b.configure(bg=act_bg, fg=act_fg, activebackground=act_bg, activeforeground=act_fg)
-            else:
-                b.configure(bg=idle_bg, fg=idle_fg, activebackground=BTN_SOFT_HOVER, activeforeground=idle_fg)
-
-    def build_tabs(self):
-        for w in self.tabs.winfo_children():
-            w.destroy()
-        self.tab_btns = {}
-        items = [("ov", "Overview")]
-        for i, s in enumerate(self.sites):
-            d = domain_of(s["url"])
-            d = d if len(d) <= 18 else d[:17] + "\u2026"
-            items.append((i, f"{d}  {'!' if s['error'] else score_of(s['results'])}"))
-        for key, text in items:
-            b = tk.Button(self.tabs, text=text, relief="flat", bd=0, cursor="hand2",
-                          font=(FONT, 10, "bold"), padx=14, pady=7,
-                          command=(self.show_overview if key == "ov" else (lambda i=key: self.open_site(i))))
-            b.pack(side="left", padx=(0, 6))
-            self.tab_btns[key] = b
-        self.style_tabs()
-
-    def style_tabs(self):
-        active = "ov" if self.view is None else self.view
-        for key, b in self.tab_btns.items():
-            if key == active:
-                b.configure(bg=HEADER_BG, fg="white", activebackground=HEADER_BG, activeforeground="white")
-            else:
-                b.configure(bg=BTN_SOFT, fg=HEADER_BG, activebackground=BTN_SOFT_HOVER, activeforeground=HEADER_BG)
-
-    def clear_list(self):
-        for w in self.list.winfo_children():
-            w.destroy()
-        self.msg_labels = []
-        self.sol_labels = []
-        self.ph_lbl = None
-        self.cv.update_idletasks()
-        self.cv.yview_moveto(0)
-
-    def placeholder(self, text):
-        self.clear_list()
-        card = tk.Frame(self.list, bg=CARD, highlightthickness=2, highlightbackground=BORDER)
-        card.pack(fill="x", pady=30, padx=6)
-        self.ph_lbl = tk.Label(card, text=text, bg=CARD, fg=MUTED, font=(FONT, 11, "bold"), wraplength=600)
-        self.ph_lbl.pack(pady=44, padx=20)
-
-    # ---------- Views ----------
-    def show_overview(self):
-        self.view = None
-        self.style_tabs()
-        self.chips_frame.pack_forget()
-        ok = [s for s in self.sites if not s["error"]]
+    if not sites:
+        st.markdown('<div class="seo-score-title">SEO SCORE</div>', unsafe_allow_html=True)
+        render_ring(None)
+        st.markdown(f'<div style="text-align:center;color:{MUTED};font-size:13px;margin-bottom:10px;"></div>', unsafe_allow_html=True)
+        render_counts({})
+    elif view is None:
+        st.markdown('<div class="seo-score-title">AVERAGE SCORE</div>', unsafe_allow_html=True)
+        ok = [s for s in sites if not s["error"]]
+        avg_pct = round(sum(score_of(s["results"]) for s in ok) / len(ok)) if ok else None
+        render_ring(avg_pct)
+        st.markdown(
+            f'<div style="text-align:center;color:{MUTED};font-size:13px;margin-bottom:10px;">'
+            f'{len(sites)} website{"s" if len(sites) != 1 else ""} audited</div>',
+            unsafe_allow_html=True,
+        )
         totals = {"FAIL": 0, "WARN": 0, "PASS": 0}
         for s in ok:
             for k, v in counts_of(s["results"]).items():
                 totals[k] += v
-        self.score_title.configure(text="AVERAGE SCORE")
-        self.draw_ring(round(sum(score_of(s["results"]) for s in ok) / len(ok)) if ok else None)
-        self.site_lbl.configure(text=f"{len(self.sites)} website{'s' if len(self.sites) != 1 else ''} audited")
-        self.set_counts(totals)
-
-        self.clear_list()
-        if self.trimmed:
-            tk.Label(self.list, text=f"Only the first {MAX_URLS} URLs were audited.", bg=BG,
-                     fg=COL["WARN"][0], font=(FONT, 9, "bold")).pack(anchor="w", pady=(0, 6))
-        for i, s in enumerate(self.sites):
-            err = s["error"]
-            pct = None if err else score_of(s["results"])
-            color = COL["FAIL"][0] if err else score_color(pct)
-            card = tk.Frame(self.list, bg=CARD, highlightthickness=2, highlightbackground=BORDER)
-            card.pack(fill="x", pady=5, padx=(0, 6))
-            tk.Frame(card, bg=color, width=8).pack(side="left", fill="y")
-            mid = tk.Frame(card, bg=CARD)
-            mid.pack(side="left", fill="x", expand=True, padx=16, pady=12)
-            tk.Label(mid, text=domain_of(s["url"]), bg=CARD, fg=TEXT, font=(FONT, 12, "bold")).pack(anchor="w")
-            if err:
-                detail = err
-            else:
-                n = counts_of(s["results"])
-                prefix = "Blog post  •  " if (s.get("meta") or {}).get("mode") == "blog" else ""
-                detail = prefix + f"{n['FAIL']} failed  •  {n['WARN']} warnings  •  {n['PASS']} passed"
-            tk.Label(mid, text=detail, bg=CARD, fg=MUTED, font=(FONT, 9, "bold"), justify="left",
-                     wraplength=460).pack(anchor="w", pady=(3, 0))
-            side = tk.Frame(card, bg=CARD)
-            side.pack(side="right", padx=20)
-            tk.Label(side, text="--" if err else str(pct), bg=CARD, fg=color,
-                     font=(FONT, 22, "bold")).pack()
-            tk.Label(side, text="View details \u203a", bg=CARD, fg=HEADER_BG, font=(FONT, 9, "bold")).pack()
-            make_clickable(card, lambda i=i: self.open_site(i))
-
-    def open_site(self, i):
-        self.view = i
-        self.filter = "ALL"
-        self.style_tabs()
-        self.style_chips()
-        s = self.sites[i]
-        self.score_title.configure(text="SEO SCORE")
+        render_counts(totals)
+    else:
+        s = sites[view]
+        st.markdown('<div class="seo-score-title">SEO SCORE</div>', unsafe_allow_html=True)
         final = (s.get("meta") or {}).get("final_url", "")
         shown = s["url"]
         if final and final.rstrip("/") != s["url"].rstrip("/"):
-            shown = f"{s['url']}\n\u2192 audited: {final}"
-        self.site_lbl.configure(text=shown)
+            shown = f"{s['url']} &rarr; {final}"
         if s["error"]:
-            self.chips_frame.pack_forget()
-            self.draw_ring(None)
-            self.set_counts({})
-            self.placeholder(s["error"])
-            return
-        self.chips_frame.pack(fill="x", pady=(0, 10), before=self.wrap)
-        self.draw_ring(score_of(s["results"]))
-        self.set_counts(counts_of(s["results"]))
-        self.render()
-
-    def set_filter(self, key):
-        self.filter = key
-        self.style_chips()
-        self.render()
-
-    def toggle_solution(self, sol_box, btn):
-        if sol_box.winfo_ismapped():
-            sol_box.pack_forget()
-            btn.configure(text="Solution", bg="#e0f2fe", fg="#0369a1")
+            render_ring(None)
+            st.markdown(
+                f'<div style="text-align:center;color:{MUTED};font-size:12px;margin-bottom:10px;">{shown}</div>',
+                unsafe_allow_html=True,
+            )
+            render_counts({})
         else:
-            sol_box.pack(fill="x", padx=(14, 14), pady=(0, 12))
-            btn.configure(text="Hide Solution", bg="#0369a1", fg="white")
+            render_ring(score_of(s["results"]))
+            st.markdown(
+                f'<div style="text-align:center;color:{MUTED};font-size:12px;margin-bottom:10px;">{shown}</div>',
+                unsafe_allow_html=True,
+            )
+            render_counts(counts_of(s["results"]))
 
-    def render(self):
-        self.clear_list()
-        site = self.sites[self.view]
-        results = site["results"]
-        items = sorted(results, key=lambda x: ORDER[x[0]])
-        if self.filter != "ALL":
-            items = [i for i in items if i[0] == self.filter]
-        msg_wl = max(200, self.cv.winfo_width() - 240)
-        sol_wl = max(220, self.cv.winfo_width() - 110)
+    st.write("")
+    if st.button("Copy Report", use_container_width=True):
+        if not sites:
+            st.toast("Run a check first")
+        elif view is None:
+            st.session_state.report_text = build_bulk_report(sites)
+            st.session_state.report_title = "Bulk SEO Audit Report"
+            st.toast("Bulk report ready below")
+        else:
+            s = sites[view]
+            if s["error"]:
+                st.toast("Nothing to copy")
+            else:
+                st.session_state.report_text = build_report(
+                    s["url"], s["results"], mode=(s.get("meta") or {}).get("mode")
+                )
+                st.session_state.report_title = f"Report — {domain_of(s['url'])}"
+                st.toast("Report ready below")
 
-        # ---- Card showing exactly what the tool read from the page ----
-        meta = site.get("meta") or {}
-        snap = tk.Frame(self.list, bg=BTN_SOFT, highlightthickness=1, highlightbackground=BORDER)
-        snap.pack(fill="x", pady=(0, 8), padx=(0, 6))
-        tk.Frame(snap, bg=HEADER_BG, width=7).pack(side="left", fill="y")
-        box = tk.Frame(snap, bg=BTN_SOFT)
-        box.pack(side="left", fill="both", expand=True, padx=12, pady=8)
-        tk.Label(box, text="AUDITED PAGE", bg=BTN_SOFT, fg=HEADER_BG, font=(FONT, 8, "bold")).pack(anchor="w")
-        words_n = meta.get("words", 0)
-        read = f" (~{max(1, round(words_n / 200))} min read)" if meta.get("mode") == "blog" else ""
-        rows = [("URL", meta.get("final_url") or site["url"]),
-                ("Audit type", MODES.get(meta.get("mode"), MODES["page"])),
-                ("Title", meta.get("title") or "(none)"),
-                ("H1", meta.get("h1") or "(none)"),
-                ("Meta description", meta.get("desc") or "(missing)"),
-                ("Content", f"{words_n} words{read}, {meta.get('images', 0)} image{'s' if meta.get('images', 0) != 1 else ''}")]
-        for key, val in rows:
-            line = tk.Frame(box, bg=BTN_SOFT)
-            line.pack(fill="x", pady=1)
-            tk.Label(line, text=key + ":", bg=BTN_SOFT, fg=MUTED, font=(FONT, 9, "bold"),
-                     width=16, anchor="nw").pack(side="left", anchor="n")
-            v = tk.Label(line, text=val, bg=BTN_SOFT, fg=TEXT, font=(FONT, 9), justify="left",
-                         anchor="w", wraplength=msg_wl)
-            v.pack(side="left", fill="x", expand=True)
-            self.msg_labels.append(v)
+    if st.button("Copy All Reports", type="primary", use_container_width=True):
+        if not sites:
+            st.toast("Run a check first")
+        else:
+            st.session_state.report_text = build_bulk_report(sites)
+            st.session_state.report_title = "Bulk SEO Audit Report"
+            st.toast("All reports ready below")
 
-        if not items:
-            tk.Label(self.list, text="Nothing in this category", bg=BG, fg=MUTED,
-                     font=(FONT, 12)).pack(pady=40)
-            return
+    st.markdown("</div>", unsafe_allow_html=True)
 
-        for status, msg in items:
-            main, light, bdr, label = COL[status]
-            outer = tk.Frame(self.list, bg=CARD, highlightthickness=1, highlightbackground=bdr)
-            outer.pack(fill="x", pady=4, padx=(0, 6))
-            tk.Frame(outer, bg=main, width=7).pack(side="left", fill="y")
+with right_col:
+    if not sites:
+        st.markdown(
+            f"""
+            <div class="seo-card" style="text-align:center;padding:48px 20px;margin-top:18px;">
+                <span style="color:{MUTED};font-size:16px;font-weight:700;">
+                    Add website URLs above and hit Analyze to view SEO report &amp; solutions
+                </span>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+    else:
+        # Tabs row
+        tab_specs = [("ov", "Overview")]
+        for i, s in enumerate(sites):
+            d = domain_of(s["url"])
+            d = d if len(d) <= 18 else d[:17] + "\u2026"
+            tab_specs.append((i, f"{d}  {'!' if s['error'] else score_of(s['results'])}"))
 
-            right_col = tk.Frame(outer, bg=CARD)
-            right_col.pack(side="left", fill="both", expand=True)
+        t_cols = st.columns(len(tab_specs))
+        for idx, (key, label) in enumerate(tab_specs):
+            is_active = (key == "ov" and view is None) or (key == view)
+            with t_cols[idx]:
+                if st.button(label, key=f"tab_{key}", type="primary" if is_active else "secondary", use_container_width=True):
+                    st.session_state.view = None if key == "ov" else key
+                    st.session_state.filter = "ALL"
+                    st.rerun()
 
-            top_row = tk.Frame(right_col, bg=CARD)
-            top_row.pack(fill="x")
-
-            tk.Label(top_row, text=label, bg=light, fg=main, font=(FONT, 9, "bold"),
-                     width=6, pady=5).pack(side="left", padx=(12, 10), pady=12)
-
-            lbl = tk.Label(top_row, text=msg, bg=CARD, fg=TEXT, font=(FONT, 10),
-                           justify="left", anchor="w", wraplength=msg_wl)
-            lbl.pack(side="left", fill="x", expand=True, pady=12, padx=(0, 10))
-            self.msg_labels.append(lbl)
-
-            if status in ("FAIL", "WARN"):
-                sol_box = tk.Frame(right_col, bg="#f0fdf4", highlightthickness=1, highlightbackground="#86efac")
-                tk.Label(sol_box, text="Solution:", bg="#f0fdf4", fg="#166534",
-                         font=(FONT, 9, "bold")).pack(anchor="w", padx=10, pady=(6, 0))
-                sol_lbl = tk.Label(sol_box, text=get_solution(status, msg), bg="#f0fdf4", fg="#14532d",
-                                   font=(FONT, 9), justify="left", anchor="w", wraplength=sol_wl)
-                sol_lbl.pack(anchor="w", padx=10, pady=(2, 8))
-                self.sol_labels.append(sol_lbl)
-
-                sol_btn = tk.Button(top_row, text="Solution", relief="flat", bd=0, cursor="hand2",
-                                    bg="#e0f2fe", fg="#0369a1", activebackground="#bae6fd",
-                                    activeforeground="#0369a1", font=(FONT, 9, "bold"),
-                                    padx=10, pady=5)
-                sol_btn.configure(command=lambda sb=sol_box, b=sol_btn: self.toggle_solution(sb, b))
-                sol_btn.pack(side="right", padx=(0, 12), pady=12)
-
-    # ---------- Actions ----------
-    def start(self):
-        raw = "" if self.hint_on else self.url_text.get("1.0", "end")
-        urls = parse_urls(raw)
-        if not urls:
-            self.placeholder("Please enter at least one website URL")
-            return
-        self.trimmed = len(urls) > MAX_URLS
-        urls = urls[:MAX_URLS]
-        if self.mode == "page" and all(detect_mode(u, self.mode) == "blog" for u in urls):
-            self.set_mode("blog")
-        self.url_text.delete("1.0", "end")
-        self.url_text.insert("1.0", "\n".join(urls))
-        self.hint_on = False
-        self.url_text.configure(fg=TEXT)
-        self.btn.configure(text="Analyzing...", state="disabled", bg="#5eead4")
-        self.tabs.pack_forget()
-        self.chips_frame.pack_forget()
-        self.tabs.pack(fill="x", pady=(0, 8), before=self.wrap)
-        for w in self.tabs.winfo_children():
-            w.destroy()
-        self.sites = []
-        self.view = None
-        self.draw_ring(None)
-        self.set_counts({})
-        self.site_lbl.configure(text="")
-        self.placeholder(f"Analyzing {len(urls)} website{'s' if len(urls) != 1 else ''}, please wait...")
-        keyword = self.kw_var.get().strip()
-        threading.Thread(target=self.worker, args=(urls, keyword, self.mode), daemon=True).start()
-        self.after(100, self.poll)
-
-    def worker(self, urls, keyword, mode):
-        out = [None] * len(urls)
-        done = 0
-        with ThreadPoolExecutor(max_workers=3) as ex:
-            futs = {ex.submit(run_checks, u, keyword, mode): i for i, u in enumerate(urls)}
-            for f in as_completed(futs):
-                i = futs[f]
-                try:
-                    results, error, meta = f.result()
-                except Exception as e:
-                    results, error, meta = [], f"Unexpected error: {e}", {}
-                out[i] = {"url": urls[i], "results": results, "error": error, "meta": meta}
-                done += 1
-                self.q.put(("progress", done, len(urls)))
-        mark_duplicates(out)
-        self.q.put(("done", out))
-
-    def poll(self):
-        finished = False
-        try:
-            while True:
-                msg = self.q.get_nowait()
-                if msg[0] == "progress":
-                    self.progress(msg[1], msg[2])
+        if view is None:
+            if st.session_state.trimmed:
+                st.markdown(
+                    f"<div style='color:{COL['WARN'][0]};font-weight:700;font-size:13px;margin:8px 0;'>"
+                    f"Only the first {MAX_URLS} URLs were audited.</div>",
+                    unsafe_allow_html=True,
+                )
+            for i, s in enumerate(sites):
+                err = s["error"]
+                pct = None if err else score_of(s["results"])
+                color = COL["FAIL"][0] if err else score_color(pct)
+                if err:
+                    detail = err
                 else:
-                    self.done(msg[1])
-                    finished = True
-        except queue.Empty:
-            pass
-        if not finished:
-            self.after(100, self.poll)
+                    n = counts_of(s["results"])
+                    prefix = "Blog post &bull; " if (s.get("meta") or {}).get("mode") == "blog" else ""
+                    detail = prefix + f"{n['FAIL']} failed &bull; {n['WARN']} warnings &bull; {n['PASS']} passed"
 
-    def progress(self, done, total):
-        if self.ph_lbl is not None and self.ph_lbl.winfo_exists():
-            self.ph_lbl.configure(text=f"Analyzing... {done} of {total} done")
-
-    def done(self, out):
-        self.btn.configure(text="Analyze", state="normal", bg=ACCENT)
-        self.sites = out
-        self.build_tabs()
-        if len(out) == 1:
-            self.open_site(0)
+                c_left, c_right = st.columns([6, 1.4], vertical_alignment="center")
+                with c_left:
+                    st.markdown(
+                        f"""
+                        <div class="seo-item" style="border:2px solid {BORDER};border-left:8px solid {color};margin-top:6px;">
+                            <div style="font-size:17px;font-weight:700;color:{TEXT};">{domain_of(s['url'])}</div>
+                            <div style="font-size:13px;font-weight:700;color:{MUTED};margin-top:3px;">{detail}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                with c_right:
+                    st.markdown(
+                        f"""
+                        <div style="text-align:center;">
+                            <div style="font-size:28px;font-weight:700;color:{color};line-height:1.1;">
+                                {'--' if err else pct}
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                    if st.button("View details \u203a", key=f"open_{i}", use_container_width=True):
+                        st.session_state.view = i
+                        st.session_state.filter = "ALL"
+                        st.rerun()
         else:
-            self.show_overview()
+            site = sites[view]
+            if site["error"]:
+                st.markdown(
+                    f"""
+                    <div class="seo-card" style="text-align:center;padding:44px 20px;margin-top:8px;">
+                        <span style="color:{MUTED};font-size:15px;font-weight:700;">{site['error']}</span>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
+            else:
+                # Filter chips
+                f_cols = st.columns([1, 1, 1.2, 1, 5])
+                for idx, (fkey, flabel) in enumerate(
+                    (("ALL", "All"), ("FAIL", "Failed"), ("WARN", "Warnings"), ("PASS", "Passed"))
+                ):
+                    with f_cols[idx]:
+                        if st.button(
+                            flabel,
+                            key=f"flt_{fkey}",
+                            type="primary" if st.session_state.filter == fkey else "secondary",
+                            use_container_width=True,
+                        ):
+                            st.session_state.filter = fkey
+                            st.rerun()
 
-    # ---------- Copy ----------
-    def flash(self, btn, text, bg, fg, restore, orig_bg, orig_fg):
-        btn.configure(text=text, state="disabled", bg=bg, fg=fg, disabledforeground=fg)
-        self.after(1600, lambda: btn.configure(text=restore, state="normal", bg=orig_bg, fg=orig_fg))
+                meta = site.get("meta") or {}
+                words_n = meta.get("words", 0)
+                read = f" (~{max(1, round(words_n / 200))} min read)" if meta.get("mode") == "blog" else ""
+                snap_rows = [
+                    ("URL", meta.get("final_url") or site["url"]),
+                    ("Audit type", MODES.get(meta.get("mode"), MODES["page"])),
+                    ("Title", meta.get("title") or "(none)"),
+                    ("H1", meta.get("h1") or "(none)"),
+                    ("Meta description", meta.get("desc") or "(missing)"),
+                    ("Content", f"{words_n} words{read}, {meta.get('images', 0)} image{'s' if meta.get('images', 0) != 1 else ''}"),
+                ]
+                rows_html = "".join(
+                    f"<div style='margin-top:2px;font-size:13px;'>"
+                    f"<strong style='color:{MUTED};display:inline-block;width:130px;'>{k}:</strong>"
+                    f"<span style='color:{TEXT};'>{v}</span></div>"
+                    for k, v in snap_rows
+                )
+                st.markdown(
+                    f"""
+                    <div class="seo-snap">
+                        <div style="font-size:11px;font-weight:700;color:{HEADER_BG};margin-bottom:4px;">AUDITED PAGE</div>
+                        {rows_html}
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
 
-    def copy_text(self, text, btn, restore, orig_bg, orig_fg):
-        try:
-            self.clipboard_clear()
-            self.clipboard_append(text)
-            self.update()
-            self.flash(btn, "Copied \u2713", COL["PASS"][1], COL["PASS"][0], restore, orig_bg, orig_fg)
-        except tk.TclError:
-            self.flash(btn, "Copy failed", COL["FAIL"][1], COL["FAIL"][0], restore, orig_bg, orig_fg)
+                items = sorted(site["results"], key=lambda x: ORDER[x[0]])
+                if st.session_state.filter != "ALL":
+                    items = [i for i in items if i[0] == st.session_state.filter]
 
-    def copy_report(self):
-        orig_bg, orig_fg = "#0284c7", "white"
-        if not self.sites:
-            self.flash(self.copy_btn, "Run a check first", COL["WARN"][1], COL["WARN"][0], "Copy Report", orig_bg, orig_fg)
-            return
-        if self.view is None:
-            return self.copy_all(self.copy_btn, "Copy Report", orig_bg, orig_fg)
-        s = self.sites[self.view]
-        if s["error"]:
-            self.flash(self.copy_btn, "Nothing to copy", COL["WARN"][1], COL["WARN"][0], "Copy Report", orig_bg, orig_fg)
-            return
-        self.copy_text(build_report(s["url"], s["results"], mode=(s.get("meta") or {}).get("mode")), self.copy_btn, "Copy Report", orig_bg, orig_fg)
+                if not items:
+                    st.info("Nothing in this category")
+                else:
+                    for r_idx, (status, msg) in enumerate(items):
+                        main, light, bdr, label = COL[status]
+                        if status in ("FAIL", "WARN"):
+                            row_l, row_r = st.columns([6.5, 1.3], vertical_alignment="center")
+                            with row_l:
+                                st.markdown(
+                                    f"""
+                                    <div class="seo-item" style="border:1px solid {bdr};border-left:7px solid {main};">
+                                        <span class="seo-badge" style="background:{light};color:{main};">{label}</span>
+                                        <span style="font-size:14px;color:{TEXT};">{msg}</span>
+                                    </div>
+                                    """,
+                                    unsafe_allow_html=True,
+                                )
+                            with row_r:
+                                show_sol = st.button("Solution", key=f"sol_{view}_{st.session_state.filter}_{r_idx}", use_container_width=True)
+                            if show_sol:
+                                st.markdown(
+                                    f"""
+                                    <div class="seo-sol">
+                                        <strong>Solution:</strong> {get_solution(status, msg)}
+                                    </div>
+                                    """,
+                                    unsafe_allow_html=True,
+                                )
+                        else:
+                            st.markdown(
+                                f"""
+                                <div class="seo-item" style="border:1px solid {bdr};border-left:7px solid {main};">
+                                    <span class="seo-badge" style="background:{light};color:{main};">{label}</span>
+                                    <span style="font-size:14px;color:{TEXT};">{msg}</span>
+                                </div>
+                                """,
+                                unsafe_allow_html=True,
+                            )
 
-    def copy_all(self, btn=None, restore="Copy All Reports", orig_bg="#d97706", orig_fg="white"):
-        btn = btn or self.copy_all_btn
-        if not self.sites:
-            self.flash(btn, "Run a check first", COL["WARN"][1], COL["WARN"][0], restore, orig_bg, orig_fg)
-            return
-        self.copy_text(build_bulk_report(self.sites), btn, restore, orig_bg, orig_fg)
-
-
-if __name__ == "__main__":
-    App().mainloop()
+if st.session_state.report_text:
+    st.divider()
+    st.subheader(st.session_state.report_title or "Audit Report")
+    st.code(st.session_state.report_text, language="text")
