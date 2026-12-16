@@ -73,6 +73,26 @@ st.markdown(
         border-radius: 0 0 8px 8px;
         margin-bottom: 16px;
     }}
+    div[data-testid="stTextArea"] > div > div,
+    div[data-testid="stTextArea"] textarea,
+    div[data-testid="stTextInput"] > div > div,
+    div[data-testid="stTextInput"] input {{
+        background-color: {CARD} !important;
+        color: {TEXT} !important;
+        -webkit-text-fill-color: {TEXT} !important;
+        caret-color: {HEADER_BG} !important;
+    }}
+    div[data-testid="stTextArea"] > div > div,
+    div[data-testid="stTextInput"] > div > div {{
+        border: 2px solid {BORDER} !important;
+        border-radius: 6px !important;
+    }}
+    div[data-testid="stTextArea"] textarea::placeholder,
+    div[data-testid="stTextInput"] input::placeholder {{
+        color: {MUTED} !important;
+        -webkit-text-fill-color: {MUTED} !important;
+        opacity: 1 !important;
+    }}
     .seo-card {{
         background-color: {CARD};
         border: 2px solid {BORDER};
@@ -523,7 +543,7 @@ with right_col:
                     unsafe_allow_html=True,
                 )
             else:
-                f_cols = st.columns([1, 1, 1.2, 1, 5])
+                f_cols = st.columns([1, 1.1, 1.3, 1.1, 4.5])
                 for idx, (fkey, flabel) in enumerate(
                     (("ALL", "All"), ("FAIL", "Failed"), ("WARN", "Warnings"), ("PASS", "Passed"))
                 ):
