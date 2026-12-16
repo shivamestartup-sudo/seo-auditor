@@ -238,7 +238,7 @@ def run_bulk_audit(urls, keyword, mode):
     progress = st.progress(0, text=f"Analyzing 0 of {len(urls)} done...")
     done = 0
     with ThreadPoolExecutor(max_workers=3) as ex:
-        futs = {ex.submit(run_checks, u, keyword, detect_mode(u, mode)): i for i, u in enumerate(urls)}
+        futs = {ex.submit(run_checks, u, keyword, mode): i for i, u in enumerate(urls)}
         for f in as_completed(futs):
             i = futs[f]
             try:
@@ -372,12 +372,11 @@ if analyze_clicked:
     else:
         st.session_state.trimmed = len(urls) > MAX_URLS
         urls = urls[:MAX_URLS]
-        detected = [detect_mode(u, st.session_state.mode) for u in urls]
-        if all(m == "blog" for m in detected):
+        mode = st.session_state.mode
+        if mode == "page" and all(detect_mode(u, mode) == "blog" for u in urls):
+            mode = "blog"
             st.session_state.mode = "blog"
-        elif all(m == "page" for m in detected):
-            st.session_state.mode = "page"
-        out = run_bulk_audit(urls, st.session_state.kw_input.strip(), st.session_state.mode)
+        out = run_bulk_audit(urls, st.session_state.kw_input.strip(), mode)
         st.session_state.sites = out
         st.session_state.filter = "ALL"
         st.session_state.view = 0 if len(out) == 1 else None
