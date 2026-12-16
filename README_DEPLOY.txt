@@ -1,22 +1,23 @@
-SEO AUDITOR — WEB APP
+SEO Auditor — GitHub & Desktop Run Guide
+======================================
 
-Files:
-- app.py: Streamlit browser interface
-- seo_auditor_core.py: Existing SEO audit engine extracted from your desktop app
-- requirements.txt: Required packages
+Note: This app uses Python Tkinter for its desktop UI, so GitHub alone does not
+host it as a live browser website. Anyone can download/clone this repo to their
+computer and run it locally, or build a Windows .exe from it.
 
-LOCAL TEST (Windows):
-1. Install Python 3.10+ if needed.
-2. Open Command Prompt in this folder.
-3. Run: pip install -r requirements.txt
-4. Run: streamlit run app.py
-5. Browser opens at http://localhost:8501
+Run Locally (Windows / macOS / Linux)
+-------------------------------------
+1. Install Python 3 (with Tkinter included) if not already installed.
+2. Open a terminal/command prompt inside the project folder.
+3. Install dependencies:
+   pip install -r requirements.txt
+4. Start the app:
+   python app.py
 
-ONLINE DEPLOY (Streamlit Community Cloud):
-1. Create a GitHub account and a new public repository (or private repo if supported for your account).
-2. Upload app.py, seo_auditor_core.py, and requirements.txt to the repository root.
-3. Open https://share.streamlit.io/ and sign in with GitHub.
-4. Choose the repository, branch, and app.py as the main file.
-5. Click Deploy. Streamlit will install requirements and provide a public URL.
-
-The public URL will be created by Streamlit during deployment; it cannot be pre-created from this package.
+Build a Windows .exe (Optional)
+-------------------------------
+1. Install PyInstaller:
+   pip install pyinstaller
+2. Build standalone executable:
+   python -m PyInstaller --onefile --windowed --name "SEO_Auditor" app.py
+3. Find SEO_Auditor.exe inside the dist folder.
