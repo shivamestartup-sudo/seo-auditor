@@ -168,6 +168,16 @@ st.markdown(
         background-color: {ACCENT_HOVER};
         color: #ffffff;
     }}
+    div[data-testid="stButton"] > button[kind="secondary"] {{
+        background-color: {BTN_SOFT};
+        border: 1px solid {BORDER};
+        color: {HEADER_BG};
+        font-weight: 700;
+    }}
+    div[data-testid="stButton"] > button[kind="secondary"]:hover {{
+        background-color: #bae6fd;
+        color: {HEADER_BG};
+    }}
     </style>
     """,
     unsafe_allow_html=True,
@@ -287,10 +297,10 @@ with in_left:
     )
 with in_right:
     analyze_clicked = st.button("Analyze", type="primary", use_container_width=True)
-    st.button("Clear", on_click=clear_inputs, use_container_width=True)
+    st.button("Clear", type="secondary", on_click=clear_inputs, use_container_width=True)
 
 # ---------- Audit Type ----------
-m1, m2, m3 = st.columns([1.2, 1.4, 1.2, 5.2], vertical_alignment="center")
+m1, m2, m3, _ = st.columns([1.2, 1.8, 1.2, 5.8], vertical_alignment="center")
 with m1:
     st.markdown(f"<span style='color:{HEADER_BG};font-weight:700;font-size:14px;'>Audit Type:</span>", unsafe_allow_html=True)
 with m2:
@@ -401,7 +411,7 @@ with left_col:
             render_counts(counts_of(s["results"]))
 
     st.write("")
-    if st.button("Copy Report", use_container_width=True):
+    if st.button("Copy Report", type="secondary", use_container_width=True):
         if not sites:
             st.toast("Run a check first")
         elif view is None:
@@ -442,7 +452,6 @@ with right_col:
             unsafe_allow_html=True,
         )
     else:
-        # Tabs row
         tab_specs = [("ov", "Overview")]
         for i, s in enumerate(sites):
             d = domain_of(s["url"])
@@ -498,7 +507,7 @@ with right_col:
                         """,
                         unsafe_allow_html=True,
                     )
-                    if st.button("View details \u203a", key=f"open_{i}", use_container_width=True):
+                    if st.button("View details \u203a", key=f"open_{i}", type="secondary", use_container_width=True):
                         st.session_state.view = i
                         st.session_state.filter = "ALL"
                         st.rerun()
@@ -514,7 +523,6 @@ with right_col:
                     unsafe_allow_html=True,
                 )
             else:
-                # Filter chips
                 f_cols = st.columns([1, 1, 1.2, 1, 5])
                 for idx, (fkey, flabel) in enumerate(
                     (("ALL", "All"), ("FAIL", "Failed"), ("WARN", "Warnings"), ("PASS", "Passed"))
@@ -578,7 +586,12 @@ with right_col:
                                     unsafe_allow_html=True,
                                 )
                             with row_r:
-                                show_sol = st.button("Solution", key=f"sol_{view}_{st.session_state.filter}_{r_idx}", use_container_width=True)
+                                show_sol = st.button(
+                                    "Solution",
+                                    key=f"sol_{view}_{st.session_state.filter}_{r_idx}",
+                                    type="secondary",
+                                    use_container_width=True,
+                                )
                             if show_sol:
                                 st.markdown(
                                     f"""
