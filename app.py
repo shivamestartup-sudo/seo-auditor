@@ -1,6 +1,5 @@
 import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import urlparse
 
 import streamlit as st
 
@@ -42,23 +41,24 @@ html, body, [class*="css"], .stApp {
 }
 .block-container { max-width: 1120px; padding-top: 2rem; padding-bottom: 3rem; }
 .hero { text-align: center; padding: 0.4rem 0 1.4rem; }
-.hero h1 { font-size: 2.3rem; font-weight: 800; letter-spacing: -0.03em; margin: 0; color: #0f172a; }
-.hero p  { color: #64748b; font-size: 1rem; margin: 0.4rem 0 0; }
+.hero h1 { font-size: 2.3rem; font-weight: 800; letter-spacing: -0.03em; margin: 0; color: inherit; }
+.hero p  { opacity: 0.72; font-size: 1rem; margin: 0.4rem 0 0; }
 .card {
-    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
-    padding: 1.2rem 1.4rem; margin-bottom: 1rem;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+    border: 1px solid rgba(128, 128, 128, 0.22);
+    border-radius: 14px; padding: 1.2rem 1.4rem; margin-bottom: 1rem;
 }
-.card-title { font-size: 0.95rem; font-weight: 700; color: #0f172a; margin: 0 0 0.85rem; }
-.meta-line  { color: #64748b; font-size: 0.86rem; margin: 0.25rem 0 0; }
+.card-title { font-size: 0.98rem; font-weight: 700; margin: 0 0 0.85rem; }
+.meta-line  { opacity: 0.75; font-size: 0.86rem; margin: 0.25rem 0 0; }
 .score-big  { font-size: 2.6rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
 .score-sub  { font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
-              letter-spacing: 0.06em; color: #64748b; margin-top: 0.35rem; }
+              letter-spacing: 0.06em; opacity: 0.72; margin-top: 0.35rem; }
 .pill { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px;
         font-size: 0.78rem; font-weight: 700; margin-right: 0.35rem; }
 .row {
     display: flex; align-items: flex-start; gap: 0.7rem;
-    padding: 0.65rem 0; border-top: 1px solid #f1f5f9; font-size: 0.92rem; line-height: 1.45;
+    padding: 0.65rem 0; border-top: 1px solid rgba(128, 128, 128, 0.16);
+    font-size: 0.92rem; line-height: 1.45;
 }
 .row:first-of-type { border-top: none; padding-top: 0.2rem; }
 .tag {
@@ -67,57 +67,59 @@ html, body, [class*="css"], .stApp {
 }
 .fix-box {
     margin-top: 0.45rem; padding: 0.55rem 0.75rem;
-    background: #f8fafc; border-left: 3px solid #6366f1; border-radius: 6px;
-    font-size: 0.84rem; color: #334155;
+    background: rgba(99, 102, 241, 0.1); border-left: 3px solid #6366f1;
+    border-radius: 6px; font-size: 0.84rem;
 }
 .stButton > button[kind="primary"] {
     background: linear-gradient(135deg, #4f46e5, #7c3aed) !important;
-    color: #fff !important; border: none !important; border-radius: 10px !important;
+    color: #ffffff !important; border: none !important; border-radius: 10px !important;
     font-weight: 600 !important; height: 2.8rem !important;
 }
 .stButton > button[kind="primary"]:hover { opacity: 0.92 !important; }
 div[data-testid="stTextArea"] textarea,
 div[data-testid="stTextInput"] input { border-radius: 10px !important; }
 .cmp-hero {
-    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+    background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+    border: 1px solid rgba(128, 128, 128, 0.22); border-radius: 14px;
     padding: 1.35rem 1.5rem; margin-bottom: 1.1rem;
     display: flex; align-items: center; gap: 1.6rem; flex-wrap: wrap;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 .cmp-ring {
     width: 96px; height: 96px; border-radius: 50%; flex: 0 0 auto;
     display: flex; align-items: center; justify-content: center;
 }
 .cmp-ring-inner {
-    width: 74px; height: 74px; border-radius: 50%; background: #ffffff;
+    width: 74px; height: 74px; border-radius: 50%;
+    background: var(--background-color, #1e1e2e);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
-.cmp-num { font-size: 1.45rem; font-weight: 800; color: #0f172a; line-height: 1; }
-.cmp-lbl { font-size: 0.62rem; font-weight: 700; color: #64748b; letter-spacing: 0.06em; margin-top: 2px; }
+.cmp-num { font-size: 1.45rem; font-weight: 800; line-height: 1; }
+.cmp-lbl { font-size: 0.62rem; font-weight: 700; opacity: 0.7; letter-spacing: 0.06em; margin-top: 2px; }
 .cmp-chip { display: inline-block; padding: 0.25rem 0.7rem; border-radius: 999px;
             font-size: 0.78rem; font-weight: 700; margin: 0.2rem 0.3rem 0 0; }
 .cmp-sec {
-    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+    background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
+    border: 1px solid rgba(128, 128, 128, 0.22); border-radius: 14px;
     padding: 1.15rem 1.35rem; margin-bottom: 1rem;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 .cmp-sh { font-size: 0.85rem; font-weight: 800; letter-spacing: 0.05em; margin: 0; }
-.cmp-sub { font-size: 0.84rem; color: #64748b; margin: 0.2rem 0 0.85rem; }
-.cmp-row { padding: 0.65rem 0; border-top: 1px solid #f1f5f9; }
+.cmp-sub { font-size: 0.84rem; opacity: 0.72; margin: 0.2rem 0 0.85rem; }
+.cmp-row { padding: 0.65rem 0; border-top: 1px solid rgba(128, 128, 128, 0.16); }
 .cmp-row:first-of-type { border-top: none; padding-top: 0.2rem; }
 .cmp-top { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
-.cmp-name { font-size: 0.92rem; font-weight: 600; color: #0f172a; flex: 1 1 auto; }
-.cmp-vals { font-size: 0.84rem; color: #475569; }
+.cmp-name { font-size: 0.92rem; font-weight: 600; flex: 1 1 auto; }
+.cmp-vals { font-size: 0.84rem; opacity: 0.85; }
 .cmp-badge { font-size: 0.7rem; font-weight: 800; padding: 0.16rem 0.5rem;
              border-radius: 6px; letter-spacing: 0.03em; }
-.cmp-why { font-size: 0.82rem; color: #64748b; margin: 0.28rem 0 0; line-height: 1.45; }
-.cmp-fix { margin-top: 0.38rem; padding: 0.45rem 0.7rem; background: #fffbeb;
-           border-left: 3px solid #f59e0b; border-radius: 6px; font-size: 0.83rem; color: #78350f; }
-.cmp-todo { background: #fffbeb; border-left: 3px solid #d97706; border-radius: 8px;
-            padding: 0.55rem 0.8rem; margin-bottom: 0.45rem; font-size: 0.88rem; color: #1e293b; }
-.cmp-item { padding: 0.35rem 0; border-top: 1px solid #f1f5f9; font-size: 0.88rem; color: #1e293b; }
+.cmp-why { font-size: 0.82rem; opacity: 0.75; margin: 0.28rem 0 0; line-height: 1.45; }
+.cmp-fix { margin-top: 0.38rem; padding: 0.45rem 0.7rem;
+           background: rgba(245, 158, 11, 0.14); border-left: 3px solid #f59e0b;
+           border-radius: 6px; font-size: 0.83rem; }
+.cmp-todo { background: rgba(245, 158, 11, 0.14); border-left: 3px solid #d97706;
+            border-radius: 8px; padding: 0.55rem 0.8rem; margin-bottom: 0.45rem; font-size: 0.88rem; }
+.cmp-item { padding: 0.35rem 0; border-top: 1px solid rgba(128, 128, 128, 0.14); font-size: 0.88rem; }
 .cmp-item:first-of-type { border-top: none; }
-.cmp-note { font-size: 0.82rem; color: #475569; background: #f8fafc;
+.cmp-note { font-size: 0.82rem; opacity: 0.82; background: rgba(128, 128, 128, 0.1);
             padding: 0.45rem 0.7rem; border-radius: 8px; margin-bottom: 0.6rem; }
 footer { visibility: hidden; }
 </style>
@@ -340,14 +342,14 @@ with tab_cmp:
                 )
                 st.markdown(f"""
                 <div class="cmp-hero">
-                    <div class="cmp-ring" style="background:conic-gradient({ring_col} {pct * 3.6}deg, #e2e8f0 0deg);">
+                    <div class="cmp-ring" style="background:conic-gradient({ring_col} {pct * 3.6}deg, rgba(128,128,128,0.2) 0deg);">
                         <div class="cmp-ring-inner">
                             <div class="cmp-num">{pct}%</div>
                             <div class="cmp-lbl">MATCH</div>
                         </div>
                     </div>
                     <div style="flex:1;min-width:240px;">
-                        <div style="font-size:1rem;font-weight:700;color:#0f172a;">{sec['text']}</div>
+                        <div style="font-size:1rem;font-weight:700;">{sec['text']}</div>
                         <div style="margin-top:0.55rem;">{chips_html}</div>
                     </div>
                 </div>""", unsafe_allow_html=True)
@@ -359,7 +361,7 @@ with tab_cmp:
                     items_html = "".join(f'<div class="cmp-item">• {it}</div>' for it in sec["items"])
                 st.markdown(f"""
                 <div class="cmp-sec">
-                    <div class="cmp-sh" style="color:{sec.get('accent', '#0f172a')};">{sec['title']}</div>
+                    <div class="cmp-sh" style="color:{sec.get('accent', 'inherit')};">{sec['title']}</div>
                     <div class="cmp-sub">{sec['sub']}</div>
                     {items_html}
                 </div>""", unsafe_allow_html=True)
