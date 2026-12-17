@@ -1,5 +1,8 @@
-import streamlit as st
+import json
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from urllib.parse import urlparse
+
+import streamlit as st
 
 from seo_auditor_core import (
     COL,
@@ -8,601 +11,388 @@ from seo_auditor_core import (
     MODES,
     ORDER,
     build_bulk_report,
+    build_compare_report,
     build_report,
+    clean,
+    compare_pages,
     counts_of,
-    detect_mode,
     domain_of,
+    fetch_profile,
     get_solution,
     mark_duplicates,
     parse_urls,
     run_checks,
     score_color,
     score_of,
+    short_site,
 )
+
+st.set_page_config(
+    page_title="SEO Auditor & Competitor Compare",
+    page_icon="🔍",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+html, body, [class*="css"], .stApp {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+.block-container { max-width: 1120px; padding-top: 2rem; padding-bottom: 3rem; }
+.hero { text-align: center; padding: 0.4rem 0 1.4rem; }
+.hero h1 { font-size: 2.3rem; font-weight: 800; letter-spacing: -0.03em; margin: 0; color: #0f172a; }
+.hero p  { color: #64748b; font-size: 1rem; margin: 0.4rem 0 0; }
+.card {
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+    padding: 1.2rem 1.4rem; margin-bottom: 1rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.card-title { font-size: 0.95rem; font-weight: 700; color: #0f172a; margin: 0 0 0.85rem; }
+.meta-line  { color: #64748b; font-size: 0.86rem; margin: 0.25rem 0 0; }
+.score-big  { font-size: 2.6rem; font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+.score-sub  { font-size: 0.78rem; font-weight: 700; text-transform: uppercase;
+              letter-spacing: 0.06em; color: #64748b; margin-top: 0.35rem; }
+.pill { display: inline-block; padding: 0.2rem 0.65rem; border-radius: 999px;
+        font-size: 0.78rem; font-weight: 700; margin-right: 0.35rem; }
+.row {
+    display: flex; align-items: flex-start; gap: 0.7rem;
+    padding: 0.65rem 0; border-top: 1px solid #f1f5f9; font-size: 0.92rem; line-height: 1.45;
+}
+.row:first-of-type { border-top: none; padding-top: 0.2rem; }
+.tag {
+    flex: 0 0 auto; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.04em;
+    padding: 0.2rem 0.5rem; border-radius: 6px; margin-top: 0.1rem;
+}
+.fix-box {
+    margin-top: 0.45rem; padding: 0.55rem 0.75rem;
+    background: #f8fafc; border-left: 3px solid #6366f1; border-radius: 6px;
+    font-size: 0.84rem; color: #334155;
+}
+.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #4f46e5, #7c3aed) !important;
+    color: #fff !important; border: none !important; border-radius: 10px !important;
+    font-weight: 600 !important; height: 2.8rem !important;
+}
+.stButton > button[kind="primary"]:hover { opacity: 0.92 !important; }
+div[data-testid="stTextArea"] textarea,
+div[data-testid="stTextInput"] input { border-radius: 10px !important; }
+.cmp-hero {
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+    padding: 1.35rem 1.5rem; margin-bottom: 1.1rem;
+    display: flex; align-items: center; gap: 1.6rem; flex-wrap: wrap;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.cmp-ring {
+    width: 96px; height: 96px; border-radius: 50%; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center;
+}
+.cmp-ring-inner {
+    width: 74px; height: 74px; border-radius: 50%; background: #ffffff;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.cmp-num { font-size: 1.45rem; font-weight: 800; color: #0f172a; line-height: 1; }
+.cmp-lbl { font-size: 0.62rem; font-weight: 700; color: #64748b; letter-spacing: 0.06em; margin-top: 2px; }
+.cmp-chip { display: inline-block; padding: 0.25rem 0.7rem; border-radius: 999px;
+            font-size: 0.78rem; font-weight: 700; margin: 0.2rem 0.3rem 0 0; }
+.cmp-sec {
+    background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+    padding: 1.15rem 1.35rem; margin-bottom: 1rem;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.cmp-sh { font-size: 0.85rem; font-weight: 800; letter-spacing: 0.05em; margin: 0; }
+.cmp-sub { font-size: 0.84rem; color: #64748b; margin: 0.2rem 0 0.85rem; }
+.cmp-row { padding: 0.65rem 0; border-top: 1px solid #f1f5f9; }
+.cmp-row:first-of-type { border-top: none; padding-top: 0.2rem; }
+.cmp-top { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; }
+.cmp-name { font-size: 0.92rem; font-weight: 600; color: #0f172a; flex: 1 1 auto; }
+.cmp-vals { font-size: 0.84rem; color: #475569; }
+.cmp-badge { font-size: 0.7rem; font-weight: 800; padding: 0.16rem 0.5rem;
+             border-radius: 6px; letter-spacing: 0.03em; }
+.cmp-why { font-size: 0.82rem; color: #64748b; margin: 0.28rem 0 0; line-height: 1.45; }
+.cmp-fix { margin-top: 0.38rem; padding: 0.45rem 0.7rem; background: #fffbeb;
+           border-left: 3px solid #f59e0b; border-radius: 6px; font-size: 0.83rem; color: #78350f; }
+.cmp-todo { background: #fffbeb; border-left: 3px solid #d97706; border-radius: 8px;
+            padding: 0.55rem 0.8rem; margin-bottom: 0.45rem; font-size: 0.88rem; color: #1e293b; }
+.cmp-item { padding: 0.35rem 0; border-top: 1px solid #f1f5f9; font-size: 0.88rem; color: #1e293b; }
+.cmp-item:first-of-type { border-top: none; }
+.cmp-note { font-size: 0.82rem; color: #475569; background: #f8fafc;
+            padding: 0.45rem 0.7rem; border-radius: 8px; margin-bottom: 0.6rem; }
+footer { visibility: hidden; }
+</style>
+""", unsafe_allow_html=True)
+
+st.markdown("""
+<div class="hero">
+    <h1>🔍 SEO Auditor &amp; Competitor Compare</h1>
+    <p>Check a page's SEO health, or compare your page directly against a competitor</p>
+</div>
+""", unsafe_allow_html=True)
+
+tab_audit, tab_cmp = st.tabs(["🔎 SEO Audit", "⚔️ Competitor Compare"])
 
 # =====================================================================
-#  DESIGN SETTINGS: Ocean Blue & Warm Amber Palette
+#  TAB 1: SEO AUDIT
 # =====================================================================
-BG = "#f0f7ff"
-CARD = "#ffffff"
-HEADER_BG = "#0369a1"
-HEADER_SUB = "#f59e0b"
-ACCENT = "#0d9488"
-ACCENT_HOVER = "#0f766e"
-BTN_SOFT = "#e0f2fe"
-TEXT = "#0f172a"
-MUTED = "#475569"
-BORDER = "#bae6fd"
-
-st.set_page_config(page_title="SEO Auditor v4 — Bulk Edition", layout="wide")
-
-st.markdown(
-    f"""
-    <style>
-    .stApp {{
-        background-color: {BG};
-        color: {TEXT};
-    }}
-    .block-container {{
-        padding-top: 1.2rem;
-        padding-bottom: 2rem;
-        max-width: 1200px;
-    }}
-    .seo-header {{
-        background-color: {HEADER_BG};
-        padding: 20px 26px 18px 26px;
-        border-radius: 8px 8px 0 0;
-        color: #ffffff;
-    }}
-    .seo-header h1 {{
-        margin: 0;
-        font-size: 36px;
-        font-weight: 700;
-        color: #ffffff;
-        line-height: 1.2;
-    }}
-    .seo-header p {{
-        margin: 6px 0 0 2px;
-        font-size: 17px;
-        font-weight: 700;
-        letter-spacing: 0.2px;
-        color: #fef3c7;
-    }}
-    .seo-amber-bar {{
-        background-color: {HEADER_SUB};
-        height: 4px;
-        border-radius: 0 0 8px 8px;
-        margin-bottom: 16px;
-    }}
-    div[data-testid="stTextArea"],
-    div[data-testid="stTextArea"] > div,
-    div[data-testid="stTextArea"] > div > div,
-    div[data-testid="stTextInput"],
-    div[data-testid="stTextInput"] > div,
-    div[data-testid="stTextInput"] > div > div {{
-        width: 100% !important;
-        padding: 0 !important;
-        margin: 0 !important;
-    }}
-    div[data-testid="stTextArea"] [data-baseweb="textarea"],
-    div[data-testid="stTextInput"] [data-baseweb="base-input"] {{
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        background-color: {CARD} !important;
-        border: 2px solid {BORDER} !important;
-        border-radius: 6px !important;
-        box-sizing: border-box !important;
-    }}
-    div[data-testid="stTextArea"] textarea,
-    div[data-testid="stTextInput"] input {{
-        width: 100% !important;
-        margin: 0 !important;
-        background-color: {CARD} !important;
-        color: {TEXT} !important;
-        -webkit-text-fill-color: {TEXT} !important;
-        caret-color: {HEADER_BG} !important;
-        border: none !important;
-        box-shadow: none !important;
-        box-sizing: border-box !important;
-    }}
-    div[data-testid="stTextArea"] textarea::placeholder,
-    div[data-testid="stTextInput"] input::placeholder {{
-        color: {MUTED} !important;
-        -webkit-text-fill-color: {MUTED} !important;
-        opacity: 1 !important;
-    }}
-    .seo-card {{
-        background-color: {CARD};
-        border: 2px solid {BORDER};
-        border-top: 5px solid {HEADER_BG};
-        border-radius: 8px;
-        padding: 16px;
-    }}
-    .seo-score-title {{
-        text-align: center;
-        color: {HEADER_BG};
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.4px;
-    }}
-    .seo-ring-wrap {{
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        margin: 8px auto 6px auto;
-    }}
-    .seo-ring {{
-        width: 148px;
-        height: 148px;
-        border-radius: 50%;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-    }}
-    .seo-ring-inner {{
-        width: 120px;
-        height: 120px;
-        border-radius: 50%;
-        background-color: {CARD};
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-    }}
-    .seo-count-row {{
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 7px 12px;
-        border-radius: 6px;
-        margin-top: 6px;
-        font-weight: 700;
-    }}
-    .seo-snap {{
-        background-color: {BTN_SOFT};
-        border: 1px solid {BORDER};
-        border-left: 7px solid {HEADER_BG};
-        border-radius: 6px;
-        padding: 12px 14px;
-        margin-bottom: 12px;
-    }}
-    .seo-item {{
-        background-color: {CARD};
-        border-radius: 6px;
-        padding: 12px 14px;
-        margin-bottom: 8px;
-    }}
-    .seo-badge {{
-        display: inline-block;
-        padding: 3px 8px;
-        border-radius: 4px;
-        font-size: 12px;
-        font-weight: 700;
-        margin-right: 10px;
-    }}
-    .seo-sol {{
-        background-color: #f0fdf4;
-        border: 1px solid #86efac;
-        border-radius: 6px;
-        padding: 10px 12px;
-        margin-top: 8px;
-        color: #14532d;
-        font-size: 13px;
-    }}
-    div[data-testid="stButton"] > button[kind="primary"] {{
-        background-color: {ACCENT};
-        border: none;
-        color: #ffffff;
-        font-weight: 700;
-    }}
-    div[data-testid="stButton"] > button[kind="primary"]:hover {{
-        background-color: {ACCENT_HOVER};
-        color: #ffffff;
-    }}
-    div[data-testid="stButton"] > button[kind="secondary"] {{
-        background-color: {BTN_SOFT};
-        border: 1px solid {BORDER};
-        color: {HEADER_BG};
-        font-weight: 700;
-    }}
-    div[data-testid="stButton"] > button[kind="secondary"]:hover {{
-        background-color: #bae6fd;
-        color: {HEADER_BG};
-    }}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-# ---------- Session state ----------
-if "sites" not in st.session_state:
-    st.session_state.sites = []
-if "view" not in st.session_state:
-    st.session_state.view = None
-if "filter" not in st.session_state:
-    st.session_state.filter = "ALL"
-if "trimmed" not in st.session_state:
-    st.session_state.trimmed = False
-if "mode" not in st.session_state:
-    st.session_state.mode = "page"
-if "url_input" not in st.session_state:
-    st.session_state.url_input = ""
-if "kw_input" not in st.session_state:
-    st.session_state.kw_input = ""
-if "report_text" not in st.session_state:
-    st.session_state.report_text = ""
-if "report_title" not in st.session_state:
-    st.session_state.report_title = ""
-
-
-def clear_inputs():
-    st.session_state.url_input = ""
-    st.session_state.kw_input = ""
-
-
-def run_bulk_audit(urls, keyword, mode):
-    out = [None] * len(urls)
-    progress = st.progress(0, text=f"Analyzing 0 of {len(urls)} done...")
-    done = 0
-    with ThreadPoolExecutor(max_workers=3) as ex:
-        futs = {ex.submit(run_checks, u, keyword, detect_mode(u, mode)): i for i, u in enumerate(urls)}
-        for f in as_completed(futs):
-            i = futs[f]
-            try:
-                results, error, meta = f.result()
-            except Exception as e:
-                results, error, meta = [], f"Unexpected error: {e}", {}
-            out[i] = {"url": urls[i], "results": results, "error": error, "meta": meta}
-            done += 1
-            progress.progress(done / len(urls), text=f"Analyzing... {done} of {len(urls)} done")
-    mark_duplicates(out)
-    progress.empty()
-    return out
-
-
-# ---------- Header ----------
-st.markdown(
-    """
-    <div class="seo-header">
-        <h1>SEO Auditor v4</h1>
-        <p>Bulk Website Audit &bull; by Shivam Digital Marketer</p>
-    </div>
-    <div class="seo-amber-bar"></div>
-    """,
-    unsafe_allow_html=True,
-)
-
-# ---------- Input Card ----------
-in_left, in_right = st.columns([5, 1], vertical_alignment="top")
-with in_left:
-    st.text_area(
-        "Website URLs",
-        key="url_input",
-        height=92,
-        placeholder=HINT,
-        label_visibility="collapsed",
-    )
-with in_right:
-    analyze_clicked = st.button("Analyze", type="primary", use_container_width=True)
-    st.button("Clear", type="secondary", on_click=clear_inputs, use_container_width=True)
-
-# ---------- Audit Type ----------
-m1, m2, m3, _ = st.columns([1.2, 1.8, 1.2, 5.8], vertical_alignment="center")
-with m1:
-    st.markdown(f"<span style='color:{HEADER_BG};font-weight:700;font-size:14px;'>Audit Type:</span>", unsafe_allow_html=True)
-with m2:
-    if st.button(
-        "Service / Website Page",
-        type="primary" if st.session_state.mode == "page" else "secondary",
-        use_container_width=True,
-    ):
-        st.session_state.mode = "page"
-        st.rerun()
-with m3:
-    if st.button(
-        "Blog Post",
-        type="primary" if st.session_state.mode == "blog" else "secondary",
-        use_container_width=True,
-    ):
-        st.session_state.mode = "blog"
-        st.rerun()
-
-hint_txt = (
-    "Full audit, including robots.txt and sitemap.xml"
-    if st.session_state.mode == "page"
-    else "Skips robots.txt & sitemap (site-wide). Adds author, date, Article schema and link checks"
-)
-st.caption(hint_txt)
-
-# ---------- Optional Target Keyword ----------
-k1, k2, k3 = st.columns([1.5, 2.5, 6.0], vertical_alignment="center")
-with k1:
-    st.markdown(f"<span style='color:{HEADER_BG};font-weight:700;font-size:14px;'>Target Keyword:</span>", unsafe_allow_html=True)
-with k2:
-    st.text_input("Target Keyword", key="kw_input", label_visibility="collapsed")
-with k3:
-    st.caption("Optional — checks title, H1, meta description, URL & first 100 words")
-
-# ---------- Start Audit ----------
-if analyze_clicked:
-    urls = parse_urls(st.session_state.url_input)
-    if not urls:
-        st.session_state.sites = []
-        st.session_state.view = None
-        st.warning("Please enter at least one website URL")
-    else:
-        st.session_state.trimmed = len(urls) > MAX_URLS
-        urls = urls[:MAX_URLS]
-        detected = [detect_mode(u, st.session_state.mode) for u in urls]
-        if all(m == "blog" for m in detected):
-            st.session_state.mode = "blog"
-        elif all(m == "page" for m in detected):
-            st.session_state.mode = "page"
-        out = run_bulk_audit(urls, st.session_state.kw_input.strip(), st.session_state.mode)
-        st.session_state.sites = out
-        st.session_state.filter = "ALL"
-        st.session_state.view = 0 if len(out) == 1 else None
-        st.session_state.report_text = ""
-        st.rerun()
-
-st.write("")
-
-# ---------- Body (Left Score Card + Right Results) ----------
-left_col, right_col = st.columns([1.15, 3.0], gap="large")
-
-sites = st.session_state.sites
-view = st.session_state.view
-
-with left_col:
-    if not sites:
-        pct, sub_txt, title_txt, totals = None, "", "SEO SCORE", {}
-    elif view is None:
-        ok = [s for s in sites if not s["error"]]
-        pct = round(sum(score_of(s["results"]) for s in ok) / len(ok)) if ok else None
-        sub_txt = f'{len(sites)} website{"s" if len(sites) != 1 else ""} audited'
-        title_txt = "AVERAGE SCORE"
-        totals = {"FAIL": 0, "WARN": 0, "PASS": 0}
-        for s in ok:
-            for k, v in counts_of(s["results"]).items():
-                totals[k] += v
-    else:
-        s = sites[view]
-        title_txt = "SEO SCORE"
-        final = (s.get("meta") or {}).get("final_url", "")
-        sub_txt = f"{s['url']} &rarr; {final}" if (final and final.rstrip("/") != s["url"].rstrip("/")) else s["url"]
-        pct = None if s["error"] else score_of(s["results"])
-        totals = {} if s["error"] else counts_of(s["results"])
-
-    if pct is None:
-        bg_ring, num_txt, num_col, sub_html = "#e0f2fe", "--", "#94a3b8", ""
-    else:
-        col = score_color(pct)
-        deg = min(pct, 99.99) * 3.6
-        bg_ring = f"conic-gradient({col} {deg}deg, #e0f2fe 0deg)"
-        num_txt, num_col = str(pct), col
-        sub_html = f'<div style="font-size:12px;font-weight:700;color:{MUTED};">out of 100</div>'
-
-    rows_html = "".join(
-        f'<div class="seo-count-row" style="background:{COL[k][1]};border:1px solid {COL[k][2]};color:{COL[k][0]};">'
-        f'<span style="font-size:13px;">{COL[k][3]}</span><span style="font-size:15px;">{totals.get(k, 0)}</span></div>'
-        for k in ("FAIL", "WARN", "PASS")
-    )
-
-    st.markdown(
-        f'<div class="seo-card">'
-        f'<div class="seo-score-title">{title_txt}</div>'
-        f'<div class="seo-ring-wrap"><div class="seo-ring" style="background:{bg_ring};">'
-        f'<div class="seo-ring-inner"><div style="font-size:40px;font-weight:700;color:{num_col};line-height:1.05;">{num_txt}</div>{sub_html}</div>'
-        f'</div></div>'
-        f'<div style="text-align:center;color:{MUTED};font-size:12px;margin-bottom:10px;word-break:break-word;">{sub_txt}</div>'
-        f'{rows_html}</div>',
-        unsafe_allow_html=True,
-    )
-
-    st.write("")
-    if st.button("Copy Report", type="secondary", use_container_width=True):
-        if not sites:
-            st.toast("Run a check first")
-        elif view is None:
-            st.session_state.report_text = build_bulk_report(sites)
-            st.session_state.report_title = "Bulk SEO Audit Report"
-            st.toast("Bulk report ready below")
-        else:
-            s = sites[view]
-            if s["error"]:
-                st.toast("Nothing to copy")
-            else:
-                st.session_state.report_text = build_report(
-                    s["url"], s["results"], mode=(s.get("meta") or {}).get("mode")
-                )
-                st.session_state.report_title = f"Report — {domain_of(s['url'])}"
-                st.toast("Report ready below")
-
-    if st.button("Copy All Reports", type="primary", use_container_width=True):
-        if not sites:
-            st.toast("Run a check first")
-        else:
-            st.session_state.report_text = build_bulk_report(sites)
-            st.session_state.report_title = "Bulk SEO Audit Report"
-            st.toast("All reports ready below")
-
-with right_col:
-    if not sites:
-        st.markdown(
-            f"""
-            <div class="seo-card" style="text-align:center;padding:48px 20px;margin-top:18px;">
-                <span style="color:{MUTED};font-size:16px;font-weight:700;">
-                    Add website URLs above and hit Analyze to view SEO report &amp; solutions
-                </span>
-            </div>
-            """,
-            unsafe_allow_html=True,
+with tab_audit:
+    with st.container():
+        raw_urls = st.text_area(
+            "Website URLs",
+            placeholder="https://example.com\nhttps://example.com/blog/sample-post",
+            height=115,
+            help=HINT,
         )
-    else:
-        tab_specs = [("ov", "Overview")]
-        for i, s in enumerate(sites):
-            d = domain_of(s["url"])
-            d = d if len(d) <= 18 else d[:17] + "\u2026"
-            tab_specs.append((i, f"{d}  {'!' if s['error'] else score_of(s['results'])}"))
+        c1, c2, c3 = st.columns([1.2, 1.3, 1.5])
+        with c1:
+            mode_choice = st.selectbox(
+                "Page type",
+                options=["auto", "page", "blog"],
+                format_func=lambda m: {
+                    "auto": "Auto-detect (Page / Blog)",
+                    "page": MODES["page"],
+                    "blog": MODES["blog"],
+                }[m],
+            )
+        with c2:
+            keyword = st.text_input("Target keyword (optional)", placeholder="e.g. dubai company setup")
+        with c3:
+            show_fixes = st.checkbox("Show fix suggestions", value=True)
+        run = st.button("Run SEO Audit", type="primary", use_container_width=True)
 
-        t_cols = st.columns(len(tab_specs))
-        for idx, (key, label) in enumerate(tab_specs):
-            is_active = (key == "ov" and view is None) or (key == view)
-            with t_cols[idx]:
-                if st.button(label, key=f"tab_{key}", type="primary" if is_active else "secondary", use_container_width=True):
-                    st.session_state.view = None if key == "ov" else key
-                    st.session_state.filter = "ALL"
-                    st.rerun()
+    if run:
+        urls = parse_urls(raw_urls)
+        if not urls:
+            st.warning("Please enter at least one URL.")
+            st.stop()
+        if len(urls) > MAX_URLS:
+            st.warning(f"Showing the first {MAX_URLS} URLs (max {MAX_URLS} per audit).")
+            urls = urls[:MAX_URLS]
 
-        if view is None:
-            if st.session_state.trimmed:
-                st.markdown(
-                    f"<div style='color:{COL['WARN'][0]};font-weight:700;font-size:13px;margin:8px 0;'>"
-                    f"Only the first {MAX_URLS} URLs were audited.</div>",
-                    unsafe_allow_html=True,
-                )
-            for i, s in enumerate(sites):
-                err = s["error"]
-                pct = None if err else score_of(s["results"])
-                color = COL["FAIL"][0] if err else score_color(pct)
-                if err:
-                    detail = err
-                else:
-                    n = counts_of(s["results"])
-                    prefix = "Blog post &bull; " if (s.get("meta") or {}).get("mode") == "blog" else ""
-                    detail = prefix + f"{n['FAIL']} failed &bull; {n['WARN']} warnings &bull; {n['PASS']} passed"
+        def audit_one(u):
+            m = "page" if mode_choice == "auto" else mode_choice
+            res, err, meta = run_checks(u, keyword, mode=m)
+            return {"url": u, "results": res, "error": err, "meta": meta}
 
-                c_left, c_right = st.columns([6, 1.4], vertical_alignment="center")
-                with c_left:
-                    st.markdown(
-                        f"""
-                        <div class="seo-item" style="border:2px solid {BORDER};border-left:8px solid {color};margin-top:6px;">
-                            <div style="font-size:17px;font-weight:700;color:{TEXT};">{domain_of(s['url'])}</div>
-                            <div style="font-size:13px;font-weight:700;color:{MUTED};margin-top:3px;">{detail}</div>
+        sites = []
+        with st.status("Auditing websites...", expanded=False) as status:
+            with ThreadPoolExecutor(max_workers=min(len(urls), 4)) as ex:
+                futs = {ex.submit(audit_one, u): i for i, u in enumerate(urls)}
+                ordered = [None] * len(urls)
+                for fut in as_completed(futs):
+                    idx = futs[fut]
+                    ordered[idx] = fut.result()
+                    status.update(label=f"Checked {sum(1 for x in ordered if x)} of {len(urls)} URLs...")
+            sites = ordered
+            mark_duplicates(sites)
+            status.update(label="Audit complete!", state="complete")
+
+        st.session_state["audit_sites"] = sites
+        st.session_state["audit_show_fixes"] = show_fixes
+
+    if "audit_sites" in st.session_state:
+        sites = st.session_state["audit_sites"]
+        fixes_on = st.session_state.get("audit_show_fixes", True)
+
+        if len(sites) > 1:
+            st.markdown('<div class="card"><div class="card-title">Overview</div>', unsafe_allow_html=True)
+            cols = st.columns(len(sites))
+            for col, s in zip(cols, sites):
+                with col:
+                    if s["error"]:
+                        st.markdown(f"**{domain_of(s['url'])}**  \n❌ Error")
+                    else:
+                        pct = score_of(s["results"])
+                        n = counts_of(s["results"])
+                        st.metric(label=domain_of(s["url"]), value=f"{pct}/100",
+                                  delta=f"{n['FAIL']} fail · {n['WARN']} warn")
+            st.markdown("</div>", unsafe_allow_html=True)
+
+        for s in sites:
+            url = s["url"]
+            if s["error"]:
+                st.markdown(f"""
+                <div class="card">
+                    <div class="card-title">{url}</div>
+                    <div style="color:#e11d48;font-weight:600;">❌ {s['error']}</div>
+                </div>""", unsafe_allow_html=True)
+                continue
+
+            results = sorted(s["results"], key=lambda x: ORDER[x[0]])
+            meta = s.get("meta") or {}
+            pct = score_of(results)
+            sc = score_color(pct)
+            n = counts_of(results)
+            mode_badge = MODES.get(meta.get("mode", "page"), "Page")
+
+            pills_html = "".join(
+                f'<span class="pill" style="background:{COL[k][1]};color:{COL[k][0]};">'
+                f'{n[k]} {COL[k][3]}</span>'
+                for k in ("FAIL", "WARN", "PASS")
+            )
+
+            left_col, right_col = st.columns([1, 3.2])
+            with left_col:
+                st.markdown(f"""
+                <div class="card" style="text-align:center;">
+                    <div class="score-big" style="color:{sc};">{pct}%</div>
+                    <div class="score-sub">SEO Score · {mode_badge}</div>
+                    <div style="margin-top:0.8rem;">{pills_html}</div>
+                </div>""", unsafe_allow_html=True)
+
+            with right_col:
+                rows_html = []
+                for status_k, msg in results:
+                    fg, bg, _, tag = COL[status_k]
+                    fix_html = ""
+                    if fixes_on and status_k in ("FAIL", "WARN"):
+                        fix_html = f'<div class="fix-box">💡 <strong>Fix:</strong> {get_solution(status_k, msg)}</div>'
+                    rows_html.append(f"""
+                    <div class="row">
+                        <span class="tag" style="background:{bg};color:{fg};">{tag}</span>
+                        <div style="flex:1;">
+                            <div>{msg}</div>
+                            {fix_html}
                         </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                with c_right:
-                    st.markdown(
-                        f"""
-                        <div style="text-align:center;">
-                            <div style="font-size:28px;font-weight:700;color:{color};line-height:1.1;">
-                                {'--' if err else pct}
-                            </div>
+                    </div>""")
+                title_txt = meta.get("title") or url
+                st.markdown(f"""
+                <div class="card">
+                    <div class="card-title">{clean(title_txt)}</div>
+                    <div class="meta-line">🔗 {meta.get("final_url", url)} · 📝 {meta.get("words", 0)} words · 🖼️ {meta.get("images", 0)} images</div>
+                    <div style="margin-top:0.8rem;">{"".join(rows_html)}</div>
+                </div>""", unsafe_allow_html=True)
+
+        report_txt = build_bulk_report(sites) if len(sites) > 1 else build_report(
+            sites[0]["url"], sites[0]["results"], mode=(sites[0].get("meta") or {}).get("mode")
+        )
+        d1, d2 = st.columns(2)
+        with d1:
+            st.download_button("⬇️ Download Report (.txt)", data=report_txt,
+                               file_name="seo-audit-report.txt", mime="text/plain", use_container_width=True)
+        with d2:
+            st.download_button("⬇️ Download Raw Data (.json)",
+                               data=json.dumps(sites, indent=2, default=str),
+                               file_name="seo-audit-data.json", mime="application/json", use_container_width=True)
+
+# =====================================================================
+#  TAB 2: COMPETITOR COMPARE
+# =====================================================================
+with tab_cmp:
+    c_u1, c_u2 = st.columns(2)
+    with c_u1:
+        you_url = st.text_input("Your page URL", placeholder="https://yoursite.com/page", key="cmp_you")
+    with c_u2:
+        comp_url = st.text_input("Competitor page URL", placeholder="https://competitor.com/ranking-page", key="cmp_comp")
+
+    c_k1, c_k2 = st.columns([2, 1])
+    with c_k1:
+        cmp_kw = st.text_input("Target keyword (optional)", placeholder="e.g. dubai mainland company formation", key="cmp_kw")
+    with c_k2:
+        st.markdown("<div style='height:1.75rem;'></div>", unsafe_allow_html=True)
+        cmp_go = st.button("⚔️ Compare Pages", type="primary", use_container_width=True, key="cmp_btn")
+
+    if cmp_go:
+        u1 = parse_urls(you_url)
+        u2 = parse_urls(comp_url)
+        if not u1 or not u2:
+            st.warning("Please enter both your page URL and a competitor page URL.")
+            st.stop()
+        with st.status("Fetching and comparing both pages...", expanded=False) as st_box:
+            try:
+                with ThreadPoolExecutor(max_workers=2) as ex:
+                    f1 = ex.submit(fetch_profile, u1[0])
+                    f2 = ex.submit(fetch_profile, u2[0])
+                    p_you = f1.result()
+                    p_comp = f2.result()
+                cmp_sections = compare_pages(p_you, p_comp, cmp_kw)
+                st.session_state["cmp_data"] = {
+                    "you_url": u1[0],
+                    "comp_url": u2[0],
+                    "sections": cmp_sections,
+                }
+                st_box.update(label="Comparison ready!", state="complete")
+            except Exception as exc:
+                st_box.update(label="Comparison failed", state="error")
+                st.error(f"Could not compare pages: {exc}")
+
+    if "cmp_data" in st.session_state:
+        cd = st.session_state["cmp_data"]
+        y_short = short_site(cd["you_url"])
+        c_short = short_site(cd["comp_url"])
+        sections = cd["sections"]
+
+        badge_map = {
+            "gap": ("GAP", "#ffe4e6", "#e11d48"),
+            "todo": ("TO DO", "#fef3c7", "#d97706"),
+            "ahead": ("AHEAD", "#d1fae5", "#059669"),
+            "ok": ("MATCH", "#f1f5f9", "#475569"),
+        }
+
+        for sec in sections:
+            kind = sec["kind"]
+            if kind == "hero":
+                pct = sec["pct"]
+                ring_col = "#059669" if pct >= 80 else ("#d97706" if pct >= 50 else "#e11d48")
+                chips_html = "".join(
+                    f'<span class="cmp-chip" style="background:{bg};color:{fg};">{cnt} {lbl}</span>'
+                    for lbl, cnt, fg, bg in sec["chips"]
+                )
+                st.markdown(f"""
+                <div class="cmp-hero">
+                    <div class="cmp-ring" style="background:conic-gradient({ring_col} {pct * 3.6}deg, #e2e8f0 0deg);">
+                        <div class="cmp-ring-inner">
+                            <div class="cmp-num">{pct}%</div>
+                            <div class="cmp-lbl">MATCH</div>
                         </div>
-                        """,
-                        unsafe_allow_html=True,
-                    )
-                    if st.button("View details \u203a", key=f"open_{i}", type="secondary", use_container_width=True):
-                        st.session_state.view = i
-                        st.session_state.filter = "ALL"
-                        st.rerun()
-        else:
-            site = sites[view]
-            if site["error"]:
-                st.markdown(
-                    f"""
-                    <div class="seo-card" style="text-align:center;padding:44px 20px;margin-top:8px;">
-                        <span style="color:{MUTED};font-size:15px;font-weight:700;">{site['error']}</span>
                     </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
-            else:
-                f_cols = st.columns([1, 1.1, 1.3, 1.1, 4.5])
-                for idx, (fkey, flabel) in enumerate(
-                    (("ALL", "All"), ("FAIL", "Failed"), ("WARN", "Warnings"), ("PASS", "Passed"))
-                ):
-                    with f_cols[idx]:
-                        if st.button(
-                            flabel,
-                            key=f"flt_{fkey}",
-                            type="primary" if st.session_state.filter == fkey else "secondary",
-                            use_container_width=True,
-                        ):
-                            st.session_state.filter = fkey
-                            st.rerun()
-
-                meta = site.get("meta") or {}
-                words_n = meta.get("words", 0)
-                read = f" (~{max(1, round(words_n / 200))} min read)" if meta.get("mode") == "blog" else ""
-                snap_rows = [
-                    ("URL", meta.get("final_url") or site["url"]),
-                    ("Audit type", MODES.get(meta.get("mode"), MODES["page"])),
-                    ("Title", meta.get("title") or "(none)"),
-                    ("H1", meta.get("h1") or "(none)"),
-                    ("Meta description", meta.get("desc") or "(missing)"),
-                    ("Content", f"{words_n} words{read}, {meta.get('images', 0)} image{'s' if meta.get('images', 0) != 1 else ''}"),
-                ]
-                rows_html = "".join(
-                    f"<div style='margin-top:2px;font-size:13px;'>"
-                    f"<strong style='color:{MUTED};display:inline-block;width:130px;'>{k}:</strong>"
-                    f"<span style='color:{TEXT};'>{v}</span></div>"
-                    for k, v in snap_rows
-                )
-                st.markdown(
-                    f"""
-                    <div class="seo-snap">
-                        <div style="font-size:11px;font-weight:700;color:{HEADER_BG};margin-bottom:4px;">AUDITED PAGE</div>
-                        {rows_html}
+                    <div style="flex:1;min-width:240px;">
+                        <div style="font-size:1rem;font-weight:700;color:#0f172a;">{sec['text']}</div>
+                        <div style="margin-top:0.55rem;">{chips_html}</div>
                     </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
+                </div>""", unsafe_allow_html=True)
 
-                items = sorted(site["results"], key=lambda x: ORDER[x[0]])
-                if st.session_state.filter != "ALL":
-                    items = [i for i in items if i[0] == st.session_state.filter]
-
-                if not items:
-                    st.info("Nothing in this category")
+            elif kind == "list":
+                if sec.get("plain"):
+                    items_html = "".join(f'<div class="cmp-todo">{it}</div>' for it in sec["items"])
                 else:
-                    for r_idx, (status, msg) in enumerate(items):
-                        main, light, bdr, label = COL[status]
-                        if status in ("FAIL", "WARN"):
-                            row_l, row_r = st.columns([6.5, 1.3], vertical_alignment="center")
-                            with row_l:
-                                st.markdown(
-                                    f"""
-                                    <div class="seo-item" style="border:1px solid {bdr};border-left:7px solid {main};">
-                                        <span class="seo-badge" style="background:{light};color:{main};">{label}</span>
-                                        <span style="font-size:14px;color:{TEXT};">{msg}</span>
-                                    </div>
-                                    """,
-                                    unsafe_allow_html=True,
-                                )
-                            with row_r:
-                                show_sol = st.button(
-                                    "Solution",
-                                    key=f"sol_{view}_{st.session_state.filter}_{r_idx}",
-                                    type="secondary",
-                                    use_container_width=True,
-                                )
-                            if show_sol:
-                                st.markdown(
-                                    f"""
-                                    <div class="seo-sol">
-                                        <strong>Solution:</strong> {get_solution(status, msg)}
-                                    </div>
-                                    """,
-                                    unsafe_allow_html=True,
-                                )
-                        else:
-                            st.markdown(
-                                f"""
-                                <div class="seo-item" style="border:1px solid {bdr};border-left:7px solid {main};">
-                                    <span class="seo-badge" style="background:{light};color:{main};">{label}</span>
-                                    <span style="font-size:14px;color:{TEXT};">{msg}</span>
-                                </div>
-                                """,
-                                unsafe_allow_html=True,
-                            )
+                    items_html = "".join(f'<div class="cmp-item">• {it}</div>' for it in sec["items"])
+                st.markdown(f"""
+                <div class="cmp-sec">
+                    <div class="cmp-sh" style="color:{sec.get('accent', '#0f172a')};">{sec['title']}</div>
+                    <div class="cmp-sub">{sec['sub']}</div>
+                    {items_html}
+                </div>""", unsafe_allow_html=True)
 
-if st.session_state.report_text:
-    st.divider()
-    st.subheader(st.session_state.report_title or "Audit Report")
-    st.code(st.session_state.report_text, language="text")
+            elif kind == "tier":
+                note_html = f'<div class="cmp-note">💡 {sec["note"]}</div>' if sec.get("note") else ""
+                rows_html = []
+                for r in sec["rows"]:
+                    b_lbl, b_bg, b_fg = badge_map.get(r["verdict"], ("OK", "#f1f5f9", "#475569"))
+                    fix_html = f'<div class="cmp-fix">👉 {r["fix"]}</div>' if r.get("fix") else ""
+                    rows_html.append(f"""
+                    <div class="cmp-row">
+                        <div class="cmp-top">
+                            <span class="cmp-badge" style="background:{b_bg};color:{b_fg};">{b_lbl}</span>
+                            <span class="cmp-name">{r['label']}</span>
+                            <span class="cmp-vals"><strong>{y_short}:</strong> {r['you']} &nbsp;|&nbsp; <strong>{c_short}:</strong> {r['comp']}</span>
+                        </div>
+                        <div class="cmp-why">{r['why']}</div>
+                        {fix_html}
+                    </div>""")
+                st.markdown(f"""
+                <div class="cmp-sec">
+                    <div class="cmp-sh" style="color:{sec['accent']};">{sec['title']}</div>
+                    <div class="cmp-sub">{sec['sub']}</div>
+                    {note_html}
+                    {"".join(rows_html)}
+                </div>""", unsafe_allow_html=True)
+
+        cmp_report_txt = build_compare_report(cd["you_url"], cd["comp_url"], sections)
+        st.download_button(
+            "⬇️ Download Competitor Comparison Report (.txt)",
+            data=cmp_report_txt,
+            file_name="competitor-comparison-report.txt",
+            mime="text/plain",
+            use_container_width=True,
+        )
